@@ -9,6 +9,15 @@ MOODS = {
 }
 GENDERS = {"female": "👩 Женский", "male": "👨 Мужской"}
 
+VOICE_LABELS = {
+    "dasha": "Даша (жен, живой)",
+    "ermil": "Ермил (муж, живой)",
+    "masha": "Маша (жен, эмоц.)",
+    "filipp": "Филипп (муж, нейтр.)",
+    "julia": "Юлия (жен, чёткий)",
+    "zahar": "Захар (муж, глубокий)",
+}
+
 
 def main_menu():
     return ReplyKeyboardMarkup(
@@ -30,27 +39,39 @@ def settings_menu_kb():
 
 
 def video_settings_kb(s: dict):
+    voice = s.get("tts_voice", "dasha")
+    voice_label = VOICE_LABELS.get(voice, voice)
+
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=f"📦 Клипов: {s['clips']}", callback_data="cfg:clips")],
-        [InlineKeyboardButton(text=f"📐 Кадрирование: {s['crop']}", callback_data="cfg:crop")],
+        [InlineKeyboardButton(text=f"📦 Клипов: {s.get('clips', 2)}", callback_data="cfg:clips")],
+        [InlineKeyboardButton(text=f"📐 Кадрирование: {s.get('crop', 'Умный центр (Face)')}", callback_data="cfg:crop")],
         [
-            InlineKeyboardButton(text=f"💬 Субтитры: {'ВКЛ ✅' if s['subs'] else 'ВЫКЛ ❌'}", callback_data="cfg:subs"),
-            InlineKeyboardButton(text=f"🎨 Цвет: {s['color']}", callback_data="cfg:color"),
+            InlineKeyboardButton(text=f"💬 Субтитры: {'ВКЛ ✅' if s.get('subs', True) else 'ВЫКЛ ❌'}", callback_data="cfg:subs"),
+            InlineKeyboardButton(text=f"🎨 Цвет: {s.get('color', 'Жёлтый')}", callback_data="cfg:color"),
         ],
         [
-            InlineKeyboardButton(text=f"🔤 Стиль: {s['style']}", callback_data="cfg:style"),
-            InlineKeyboardButton(text=f"⚡ Скорость: {s['speed']}x", callback_data="cfg:speed"),
+            InlineKeyboardButton(text=f"🔤 Стиль: {s.get('style', 'Классика')}", callback_data="cfg:style"),
+            InlineKeyboardButton(text=f"⚡ Скорость: {s.get('speed', 1.0)}x", callback_data="cfg:speed"),
         ],
         [
-            InlineKeyboardButton(text=f"🏷️ Хук: {'ВКЛ' if s['hook'] else 'ВЫКЛ'}", callback_data="cfg:hook"),
-            InlineKeyboardButton(text=f"📊 Прогресс: {'ВКЛ' if s['progress'] else 'ВЫКЛ'}", callback_data="cfg:progress"),
+            InlineKeyboardButton(text=f"🗣️ Голос: {voice_label}", callback_data="cfg:tts_voice"),
         ],
         [
-            InlineKeyboardButton(text=f"🌍 Перевод: {'ВКЛ' if s['translate'] else 'ВЫКЛ'}", callback_data="cfg:translate"),
-            InlineKeyboardButton(text=f"🎙️ Озвучка: {'ВКЛ' if s['tts'] else 'ВЫКЛ'}", callback_data="cfg:tts"),
+            InlineKeyboardButton(text=f"🏷️ Хук: {'ВКЛ' if s.get('hook', True) else 'ВЫКЛ'}", callback_data="cfg:hook"),
+            InlineKeyboardButton(text=f"📊 Прогресс: {'ВКЛ' if s.get('progress', False) else 'ВЫКЛ'}", callback_data="cfg:progress"),
         ],
-        [InlineKeyboardButton(text=f"✨ Уникализация: {'ВКЛ' if s['unique'] else 'ВЫКЛ'}", callback_data="cfg:unique")],
-        [InlineKeyboardButton(text=f"📢 Реклама: {'ВКЛ' if s['ad'] else 'ВЫКЛ'}", callback_data="cfg:ad")],
+        [
+            InlineKeyboardButton(text=f"🌍 Перевод: {'ВКЛ' if s.get('translate', True) else 'ВЫКЛ'}", callback_data="cfg:translate"),
+            InlineKeyboardButton(text=f"🎙️ Озвучка: {'ВКЛ' if s.get('tts', True) else 'ВЫКЛ'}", callback_data="cfg:tts"),
+        ],
+        [
+            InlineKeyboardButton(text=f"✨ Уникализация: {'ВКЛ' if s.get('unique', True) else 'ВЫКЛ'}", callback_data="cfg:unique"),
+            InlineKeyboardButton(text=f"📢 Реклама: {'ВКЛ' if s.get('ad', True) else 'ВЫКЛ'}", callback_data="cfg:ad"),
+        ],
+        [
+            InlineKeyboardButton(text="✏️ Текст рекламы", callback_data="cfg:ad_text"),
+            InlineKeyboardButton(text="🖼 Баннер рекламы", callback_data="cfg:ad_photo"),
+        ],
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:settings")],
     ])
 
