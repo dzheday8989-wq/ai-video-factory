@@ -22,12 +22,6 @@ ASS_COLORS = {
     "Натуральный": "&H00E8E8E8",
 }
 
-FONT_CANDIDATES = [
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-]
-FONT_FILE = next((p for p in FONT_CANDIDATES if os.path.exists(p)), None)
-
 
 def _sb_headers():
     return {
@@ -61,30 +55,28 @@ def _send_msg(chat_id: int, text: str):
         print("send_msg error:", e)
 
 
-def _tg_get_file_path(file_id: str) -> str | None:
+def _download_tg_file(file_id: str, out_path: str) -> bool:
     r = httpx.get(
         f"https://api.telegram.org/bot{BOT_TOKEN}/getFile",
         params={"file_id": file_id},
         timeout=30,
     )
     if r.status_code >= 400:
-        return None
-    return r.json().get("result", {}).get("file_path")
-
-
-def _download_tg_file(file_id: str, out_path: str) -> bool:
-    path = _tg_get_file_path(file_id)
+        return False
+    path = r.json().get("result", {}).get("file_path")
     if not path:
         return False
-    r = httpx.get(f"https://api.telegram.org/file/bot{BOT_TOKEN}/{path}", timeout=60)
-    if r.status_code >= 400:
+    r2 = httpx.get(f"https://api.telegram.org/file/bot{BOT_TOKEN}/{path}", timeout=60)
+    if r2.status_code >= 400:
         return False
     with open(out_path, "wb") as f:
-        f.write(r.content)
+        f.write(r2.content)
     return True
 
 
-def _download_img(prompt: str, out_path: str):
+def _download_img(prompt: str, out_path: str, cartoon: bool = False):
+    if cartoon:
+        prompt = prompt + ", cute 2D cartoon style, vibrant colors, clean lines, animation keyframe"
     try:
         url = (
             f"https://image.pollinations.ai/prompt/{urllib.parse.quote(prompt)}"
@@ -95,7 +87,7 @@ def _download_img(prompt: str, out_path: str):
         with open(out_path, "wb") as f:
             f.write(r.content)
     except Exception as e:
-        print("Image download failed, using fallback:", e)
+        print("Image download failed, fallback:", e)
         subprocess.run(
             ["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=0x1e293b:s=1080x1920", "-frames:v", "1", out_path],
             check=True,
@@ -121,7 +113,7 @@ def _make_scene_video(img_path: str, audio_path: str, out_mp4: str, duration: fl
         f"[1:v]scale=1080:1920:force_original_aspect_ratio=decrease[fg];"
         f"[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,format=yuv420p[v]"
     )
-    cmd = [
+    subprocess.run([
         "ffmpeg", "-y",
         "-i", img_path,
         "-loop", "1", "-i", img_path,
@@ -132,60 +124,68 @@ def _make_scene_video(img_path: str, audio_path: str, out_mp4: str, duration: fl
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "25",
         "-c:a", "aac", "-b:a", "160k",
         "-shortest", out_mp4
-    ]
-    subprocess.run(cmd, check=True)
+    ], check=True)
 
 
-def _esc_drawtext(text: str) -> str:
-    return (
-        text.replace("\\", "\\\\")
-        .replace(":", "\\:")
-        .replace("'", "\\'")
-        .replace("%", "\\%")
-    )
-
-
-def _fmt_srt_time(t: float) -> str:
+def _ass_time(t: float) -> str:
     h = int(t // 3600)
     m = int((t % 3600) // 60)
     s = int(t % 60)
-    ms = int(round((t - int(t)) * 1000))
-    if ms == 1000:
+    cs = int(round((t - int(t)) * 100))
+    if cs == 100:
         s += 1
-        ms = 0
-    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+        cs = 0
+    return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
-def _write_srt(scenes_with_dur, srt_path: str):
-    idx = 1
+def _write_ass(scenes_with_dur, ass_path: str, color_name: str):
+    primary = ASS_COLORS.get(color_name, "&H0000FFFF")
+    header = (
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        "PlayResX: 1080\n"
+        "PlayResY: 1920\n"
+        "WrapStyle: 2\n\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+        "Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        f"Style: Default,DejaVu Sans,58,{primary},&H000000FF,&H00000000,&H64000000,"
+        "-1,0,0,0,100,100,0,0,1,3,1,2,60,60,150,1\n\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    )
+    lines = []
     cur_t = 0.0
-    with open(srt_path, "w", encoding="utf-8") as f:
-        for text, dur in scenes_with_dur:
-            words = (text or "").split()
-            if not words:
-                cur_t += dur
-                continue
-            chunks = []
-            cur = []
-            for w in words:
-                if sum(len(x) for x in cur) + len(w) + len(cur) > 38 and cur:
-                    chunks.append(" ".join(cur))
-                    cur = [w]
-                else:
-                    cur.append(w)
-            if cur:
-                chunks.append(" ".join(cur))
-            total_len = sum(len(c) for c in chunks) or 1
-            t = cur_t
-            for c in chunks:
-                cdur = dur * (len(c) / total_len)
-                f.write(f"{idx}\n{_fmt_srt_time(t)} --> {_fmt_srt_time(t + cdur)}\n{c}\n\n")
-                idx += 1
-                t += cdur
+    for text, dur in scenes_with_dur:
+        words = (text or "").replace("\n", " ").split()
+        if not words:
             cur_t += dur
+            continue
+        chunks, cur = [], []
+        for w in words:
+            if sum(len(x) for x in cur) + len(w) + len(cur) > 36 and cur:
+                chunks.append(" ".join(cur))
+                cur = [w]
+            else:
+                cur.append(w)
+        if cur:
+            chunks.append(" ".join(cur))
+        total_len = sum(len(c) for c in chunks) or 1
+        t = cur_t
+        for c in chunks:
+            cdur = dur * (len(c) / total_len)
+            safe = c.replace("\\", "\\\\").replace("{", "(").replace("}", ")")
+            lines.append(
+                f"Dialogue: 0,{_ass_time(t)},{_ass_time(t + cdur)},Default,,0,0,0,,{safe}"
+            )
+            t += cdur
+        cur_t += dur
+    with open(ass_path, "w", encoding="utf-8") as f:
+        f.write(header + "\n".join(lines) + "\n")
 
 
-def _parse_scenes(raw: str, topic: str, n: int):
+def _parse_scenes(raw: str, topic: str, n: int, cartoon: bool, duration_min: int):
     try:
         start = raw.find("{")
         end = raw.rfind("}") + 1
@@ -205,11 +205,12 @@ def _parse_scenes(raw: str, topic: str, n: int):
         print("LLM JSON parse error:", e)
 
     n = max(1, n)
+    style = "cute cartoon animation" if cartoon else "cinematic"
     out = []
     for i in range(n):
         out.append({
-            "text": f"Сцена {i+1}. {topic}. Это история, которая захватывает с первых секунд.",
-            "image": f"cinematic photo about {topic}, high detail, dramatic lighting"
+            "text": f"Сцена {i+1}. {topic}. Это история, которая захватывает с первых секунд и держит внимание до конца.",
+            "image": f"{style} scene about {topic}, high detail, dramatic lighting, vertical composition"
         })
     return out, topic
 
@@ -231,35 +232,24 @@ def _apply_unique(in_path: str, out_path: str, settings: dict):
     if not unique:
         subprocess.run(["ffmpeg", "-y", "-i", in_path, "-c", "copy", "-map_metadata", "-1", out_path], check=True)
         return
-    vf = "hflip,eq=brightness=0.01:saturation=1.03"
     subprocess.run([
         "ffmpeg", "-y", "-i", in_path,
-        "-vf", vf,
+        "-vf", "hflip,eq=brightness=0.01:saturation=1.03",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
         "-c:a", "copy", "-map_metadata", "-1", out_path
     ], check=True)
 
 
-def _burn_subs_hook(in_path: str, out_path: str, tmpdir: str, settings: dict,
-                    title: str, total_dur: float):
+def _burn_subs_hook(in_path: str, out_path: str, tmpdir: str, settings: dict, title: str):
+    ass_path = os.path.join(tmpdir, "subs.ass")
     vf_parts = []
-    subs = bool(settings.get("subs", True))
-    if subs:
-        ass_color = ASS_COLORS.get(settings.get("color", "Жёлтый"), "&H0000FFFF")
-        force = (
-            f"FontName=DejaVu Sans,Fontsize=18,PrimaryColour={ass_color},"
-            f"OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,"
-            f"Alignment=2,MarginV=90"
-        )
-        vf_parts.append(f"subtitles=subs.srt:force_style='{force}'")
+    if settings.get("subs", True) and os.path.exists(ass_path):
+        vf_parts.append(f"ass='{ass_path}'")
 
-    hook = bool(settings.get("hook", True))
-    if hook and title:
-        safe = _esc_drawtext(title[:80])
-        font_opt = f"fontfile={FONT_FILE}:" if FONT_FILE else ""
+    if settings.get("hook", True) and title:
+        safe = title.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "\\%")
         vf_parts.append(
-            f"drawtext={font_opt}text='{safe}':"
-            f"x=(w-text_w)/2:y=110:fontsize=44:fontcolor=yellow:"
+            f"drawtext=text='{safe}':x=(w-text_w)/2:y=110:fontsize=44:fontcolor=yellow:"
             f"box=1:boxcolor=black@0.65:boxborderw=12:enable='between(t,0,3)'"
         )
 
@@ -268,22 +258,22 @@ def _burn_subs_hook(in_path: str, out_path: str, tmpdir: str, settings: dict,
         return
 
     vf = ",".join(vf_parts)
-    cmd = [
-        "ffmpeg", "-y", "-i", in_path,
-        "-vf", vf,
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
-        "-c:a", "copy", out_path
-    ]
     try:
-        subprocess.run(cmd, check=True, cwd=tmpdir)
+        subprocess.run([
+            "ffmpeg", "-y", "-i", in_path,
+            "-vf", vf,
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
+            "-c:a", "copy", out_path
+        ], check=True)
+        print("[VIDEO] Subs/hook applied:", vf)
     except Exception as e:
-        print("Subs/hook burn failed, fallback without subs:", e)
+        print("Subs/hook burn failed, fallback:", e)
         subprocess.run(["ffmpeg", "-y", "-i", in_path, "-c", "copy", out_path], check=True)
 
 
 def _add_progress(in_path: str, out_path: str, total_dur: float):
     dur = max(1.0, total_dur)
-    cmd = [
+    subprocess.run([
         "ffmpeg", "-y",
         "-i", in_path,
         "-f", "lavfi", "-i", "color=c=yellow@0.85:s=1080x14",
@@ -292,22 +282,19 @@ def _add_progress(in_path: str, out_path: str, total_dur: float):
         "-t", f"{dur:.3f}",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
         "-c:a", "copy", out_path
-    ]
-    subprocess.run(cmd, check=True)
+    ], check=True)
 
 
 def _add_ad(in_path: str, out_path: str, tmpdir: str, settings: dict, total_dur: float):
-    if not settings.get("ad", True):
+    if not settings.get("ad", False):
         subprocess.run(["ffmpeg", "-y", "-i", in_path, "-c", "copy", out_path], check=True)
         return
 
     ad_file_id = settings.get("ad_file_id")
-    ad_type = settings.get("ad_type", "photo")
     ad_text = (settings.get("ad_text") or "").strip()
     ad_position = settings.get("ad_position", "corner")
     ad_dur = int(settings.get("ad_duration", 5) or 5)
     ad_opacity = int(settings.get("ad_opacity", 100) or 100) / 100.0
-
     start = max(0.0, total_dur / 2 - ad_dur / 2)
     end = min(total_dur, start + ad_dur)
 
@@ -321,17 +308,15 @@ def _add_ad(in_path: str, out_path: str, tmpdir: str, settings: dict, total_dur:
 
     ad_path = None
     if ad_file_id:
-        ext = "mp4" if ad_type == "video" else "png"
-        candidate = os.path.join(tmpdir, f"ad_banner.{ext}")
+        candidate = os.path.join(tmpdir, "ad_banner.png")
         if _download_tg_file(ad_file_id, candidate):
             ad_path = candidate
 
     vf_extra = []
     if ad_text:
-        safe = _esc_drawtext(ad_text[:120])
-        font_opt = f"fontfile={FONT_FILE}:" if FONT_FILE else ""
+        safe = ad_text.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "\\%")
         vf_extra.append(
-            f"drawtext={font_opt}text='{safe}':x=(w-text_w)/2:y=h-140:"
+            f"drawtext=text='{safe}':x=(w-text_w)/2:y=h-140:"
             f"fontsize=36:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=10"
         )
 
@@ -340,22 +325,7 @@ def _add_ad(in_path: str, out_path: str, tmpdir: str, settings: dict, total_dur:
         return
 
     try:
-        if ad_path and ad_type == "video":
-            cmd = [
-                "ffmpeg", "-y",
-                "-i", in_path,
-                "-stream_loop", "-1", "-i", ad_path,
-                "-filter_complex",
-                f"[1:v]scale=360:-2,format=rgba,colorchannelmixer=aa={ad_opacity}[ad];"
-                f"[0:v][ad]overlay={xy}:enable='between(t,{start:.2f},{end:.2f})'[v0]"
-                + (f";[v0]{','.join(vf_extra)}[v]" if vf_extra else ""),
-                "-map", "[v]" if vf_extra else "[v0]", "-map", "0:a",
-                "-t", f"{total_dur:.3f}",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
-                "-c:a", "copy", out_path
-            ]
-            subprocess.run(cmd, check=True)
-        elif ad_path and ad_type != "video":
+        if ad_path:
             cmd = [
                 "ffmpeg", "-y",
                 "-i", in_path,
@@ -371,16 +341,46 @@ def _add_ad(in_path: str, out_path: str, tmpdir: str, settings: dict, total_dur:
             ]
             subprocess.run(cmd, check=True)
         else:
-            cmd = [
+            subprocess.run([
                 "ffmpeg", "-y", "-i", in_path,
                 "-vf", ",".join(vf_extra),
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
                 "-c:a", "copy", out_path
-            ]
-            subprocess.run(cmd, check=True)
+            ], check=True)
     except Exception as e:
-        print("Ad pass failed, skipping ads:", e)
+        print("Ad pass failed, skip:", e)
         subprocess.run(["ffmpeg", "-y", "-i", in_path, "-c", "copy", out_path], check=True)
+
+
+def _make_thumbnail(video_path: str, out_jpg: str, title: str, tmpdir: str):
+    raw = os.path.join(tmpdir, "thumb_raw.jpg")
+    subprocess.run(["ffmpeg", "-y", "-ss", "1.0", "-i", video_path, "-frames:v", "1", raw], check=True)
+    safe = title.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "\\%")
+    try:
+        subprocess.run([
+            "ffmpeg", "-y", "-i", raw,
+            "-vf",
+            f"scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+            f"drawtext=text='{safe}':x=(w-text_w)/2:y=140:fontsize=68:fontcolor=yellow:"
+            f"box=1:boxcolor=black@0.7:boxborderw=18",
+            "-frames:v", "1", out_jpg
+        ], check=True)
+    except Exception as e:
+        print("Thumbnail text draw failed, use raw frame:", e)
+        os.replace(raw, out_jpg)
+
+
+def _send_photo(chat_id: int, path: str, caption: str = ""):
+    try:
+        with open(path, "rb") as f:
+            httpx.post(
+                f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto",
+                data={"chat_id": chat_id, "caption": caption[:1000]},
+                files={"photo": f},
+                timeout=120,
+            )
+    except Exception as e:
+        print("send_photo error:", e)
 
 
 def _send_video(chat_id: int, path: str, caption: str = ""):
@@ -397,7 +397,6 @@ def _send_video(chat_id: int, path: str, caption: str = ""):
         ], check=True)
         if os.path.exists(small):
             send_path = small
-
     with open(send_path, "rb") as f:
         httpx.post(
             f"https://api.telegram.org/bot{BOT_TOKEN}/sendVideo",
@@ -412,24 +411,50 @@ def render_clip(task: dict) -> str:
     payload = task["payload"]
     topic = payload.get("topic", "интересный факт")
     settings = payload.get("settings", {})
-    scenes_n = int(settings.get("clips", 2) or 2)
+    cartoon = task.get("mode") == "cartoon" or task.get("type") == "cartoon"
+    cartoon_style = settings.get("cartoon_style", "Pixar 3D")
+
+    duration_min = int(settings.get("duration_custom") or settings.get("duration_min") or 1)
+    duration_min = max(1, min(30, duration_min))
+    scenes_n = int(settings.get("clips") or max(6, duration_min * 6))
+    scenes_n = max(4, min(60, scenes_n))
+
+    auto_mode = bool(payload.get("auto")) or str(topic).upper() == "AUTO"
 
     update_progress(task["id"], "Пишу сценарий...")
-    _send_msg(user_id, f"⚙️ Взял задачу #{task['id']} в работу: «{topic}». Пишу сценарий...")
-
-    prompt = (
-        f"Ты сценарист коротких видео на русском языке. Тема: «{topic}».\n"
-        f"Сделай ровно {scenes_n} сцен(ы). Каждая сцена — 2-3 коротких предложения для озвучки (около 15-25 слов) и подробный английский промпт для картинки.\n"
-        f"Верни строго JSON без markdown и без пояснений:\n"
-        f"{{\"title\": \"короткий цепляющий заголовок на русском\", "
-        f"\"scenes\": [{{\"text\": \"русский текст озвучки\", \"image\": \"english image prompt\"}}]}}"
+    _send_msg(
+        user_id,
+        f"⚙️ Взял задачу #{task['id']} ({'мультик' if cartoon else 'клип'}). "
+        f"{'🤖 Сам выбираю трендовую тему...' if auto_mode else f'Тема: «{topic}».'} Пишу сценарий..."
     )
+
+    if auto_mode:
+        prompt = (
+            "Ты вирусный продюсер Shorts/TikTok. Проанализируй, какие темы сейчас максимально популярны "
+            "(интригующие факты, тайны, неожиданные повороты, лайфхаки, фантастика, милые животные, исторические загадки). "
+            "Сам выбери самую цепляющую идею и придумай заголовок.\n"
+            f"Сделай ровно {scenes_n} сцен. Общая длительность озвучки примерно {duration_min} мин.\n"
+            "Каждая сцена: 2-3 предложения для озвучки (20-35 слов) и подробный английский промпт для картинки.\n"
+            "Верни строго JSON без markdown:\n"
+            "{\"title\": \"цепляющий заголовок на русском\", "
+            "\"scenes\": [{\"text\": \"русский текст\", \"image\": \"english image prompt\"}]}"
+        )
+    else:
+        style_note = f"Стиль мультика: {cartoon_style}." if cartoon else "Стиль: кинематографичный."
+        prompt = (
+            f"Ты сценарист коротких видео на русском. Тема: «{topic}». {style_note}\n"
+            f"Сделай ровно {scenes_n} сцен. Общая длительность озвучки примерно {duration_min} мин.\n"
+            "Каждая сцена: 2-3 предложения для озвучки (20-35 слов) и подробный английский промпт для картинки.\n"
+            "Верни строго JSON без markdown:\n"
+            "{\"title\": \"цепляющий заголовок на русском\", "
+            "\"scenes\": [{\"text\": \"русский текст\", \"image\": \"english image prompt\"}]}"
+        )
+
     raw = call_llm(prompt)
-    scenes, title = _parse_scenes(raw, topic, scenes_n)
+    scenes, title = _parse_scenes(raw, topic if not auto_mode else "трендовая тема", scenes_n, cartoon, duration_min)
 
     tmpdir = tempfile.mkdtemp(prefix=f"clip_{task['id']}_")
-
-    voice = settings.get("tts_voice") or "dasha"
+    voice = (settings.get("tts_voice") or "dasha").lower()
     speed = float(settings.get("speed", 1.0) or 1.0) * float(settings.get("tts_speed", 1.0) or 1.0)
     speed = max(0.8, min(1.4, speed))
 
@@ -437,13 +462,13 @@ def render_clip(task: dict) -> str:
     scenes_with_dur = []
 
     for i, sc in enumerate(scenes):
-        update_progress(task["id"], f"Сцена {i+1}/{len(scenes)}: озвучка и картинка...")
+        update_progress(task["id"], f"Сцена {i+1}/{len(scenes)}: озвучка + картинка")
         audio_path = os.path.join(tmpdir, f"scene_{i}.mp3")
         synthesize(sc["text"], audio_path, voice=voice, speed=speed)
         dur = _audio_duration(audio_path)
 
         img_path = os.path.join(tmpdir, f"img_{i}.jpg")
-        _download_img(sc["image"], img_path)
+        _download_img(sc["image"], img_path, cartoon=cartoon)
 
         sc_mp4 = os.path.join(tmpdir, f"scene_{i}.mp4")
         _make_scene_video(img_path, audio_path, sc_mp4, dur)
@@ -453,35 +478,39 @@ def render_clip(task: dict) -> str:
     update_progress(task["id"], "Склеиваю сцены...")
     joined = os.path.join(tmpdir, "joined.mp4")
     _concat_scenes(scene_files, joined, tmpdir)
-
     total_dur = sum(d for _, d in scenes_with_dur)
 
-    # Субтитры
-    srt_path = os.path.join(tmpdir, "subs.srt")
-    _write_srt(scenes_with_dur, srt_path)
+    ass_path = os.path.join(tmpdir, "subs.ass")
+    _write_ass(scenes_with_dur, ass_path, settings.get("color", "Жёлтый"))
 
-    # Уникализация
+    update_progress(task["id"], "Уникализация...")
     step_unique = os.path.join(tmpdir, "step_unique.mp4")
     _apply_unique(joined, step_unique, settings)
 
-    # Субтитры + хук
-    update_progress(task["id"], "Добавляю субтитры и оформление...")
+    update_progress(task["id"], "Субтитры и хук-баннер...")
     step_subs = os.path.join(tmpdir, "step_subs.mp4")
-    _burn_subs_hook(step_unique, step_subs, tmpdir, settings, title, total_dur)
+    _burn_subs_hook(step_unique, step_subs, tmpdir, settings, title)
 
-    # Прогресс-бар
     current = step_subs
     if settings.get("progress", False):
-        update_progress(task["id"], "Рисую прогресс-бар...")
+        update_progress(task["id"], "Прогресс-бар...")
         step_prog = os.path.join(tmpdir, "step_prog.mp4")
         _add_progress(current, step_prog, total_dur)
         current = step_prog
 
-    # Реклама
-    update_progress(task["id"], "Добавляю рекламу...")
+    update_progress(task["id"], "Реклама...")
     final = os.path.join(tmpdir, "final.mp4")
     _add_ad(current, final, tmpdir, settings, total_dur)
 
+    if settings.get("thumbnail", True):
+        thumb = os.path.join(tmpdir, "thumb.jpg")
+        _make_thumbnail(final, thumb, title, tmpdir)
+        _send_photo(user_id, thumb, f"🖼 Превью для «{title}»")
+
     update_progress(task["id"], "Отправляю в Telegram...")
-    _send_video(user_id, final, f"🎬 Клип #{task['id']} готов!\nТема: {topic}")
+    _send_video(
+        user_id, final,
+        f"🎬 {'Мультик' if cartoon else 'Клип'} #{task['id']} готов!\n"
+        f"Тема: {title if auto_mode else topic}\nДлительность: ~{duration_min} мин"
+    )
     return final
