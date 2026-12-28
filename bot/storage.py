@@ -2,7 +2,7 @@ import httpx
 from bot.config import SUPABASE_URL, SUPABASE_KEY, DEFAULT_SETTINGS
 
 
-def _headers():
+def _h():
     return {
         "apikey": SUPABASE_KEY,
         "Authorization": f"Bearer {SUPABASE_KEY}",
@@ -12,47 +12,89 @@ def _headers():
 
 
 def get_settings(user_id: int) -> dict:
-    url = f"{SUPABASE_URL}/rest/v1/settings?user_id=eq.{user_id}&select=*"
-    r = httpx.get(url, headers=_headers(), timeout=15)
+    r = httpx.get(
+        f"{SUPABASE_URL}/rest/v1/settings?user_id=eq.{user_id}&select=*",
+        headers=_h(), timeout=15
+    )
     data = r.json() if r.status_code < 400 else []
     if not data:
         row = {**DEFAULT_SETTINGS, "user_id": user_id}
-        httpx.post(f"{SUPABASE_URL}/rest/v1/settings", headers=_headers(), json=row, timeout=15)
+        httpx.post(f"{SUPABASE_URL}/rest/v1/settings", headers=_h(), json=row, timeout=15)
         return row
     return {**DEFAULT_SETTINGS, **data[0]}
 
 
 def save_settings(user_id: int, s: dict):
     payload = {**s, "user_id": user_id}
-    url = f"{SUPABASE_URL}/rest/v1/settings?user_id=eq.{user_id}"
-    httpx.patch(url, headers=_headers(), json=payload, timeout=15)
+    httpx.patch(
+        f"{SUPABASE_URL}/rest/v1/settings?user_id=eq.{user_id}",
+        headers=_h(), json=payload, timeout=15
+    )
 
 
 LANE_BY_TYPE = {
     "clip": "video",
-    "photo_video": "video",
-    "track_video": "video",
+    "cartoon": "video",
     "song": "audio",
+    "music_video": "video",
+    "publish_job": "text",
 }
 
 
 def enqueue(user_id: int, task_type: str, payload: dict, priority: int = 5) -> int:
-    lane = LANE_BY_TYPE.get(task_type, "video")
     row = {
         "user_id": user_id,
         "type": task_type,
-        "lane": lane,
+        "lane": LANE_BY_TYPE.get(task_type, "video"),
         "mode": task_type,
         "priority": priority,
         "payload": payload,
         "status": "queued",
     }
-    r = httpx.post(f"{SUPABASE_URL}/rest/v1/tasks", headers=_headers(), json=row, timeout=15)
+    r = httpx.post(f"{SUPABASE_URL}/rest/v1/tasks", headers=_h(), json=row, timeout=15)
     r.raise_for_status()
     return r.json()[0]["id"]
 
 
-def list_tasks(user_id: int, limit: int = 10) -> list:
-    url = f"{SUPABASE_URL}/rest/v1/tasks?user_id=eq.{user_id}&order=id.desc&limit={limit}"
-    r = httpx.get(url, headers=_headers(), timeout=15)
+def list_tasks(user_id: int, limit: int = 12) -> list:
+    r = httpx.get(
+        f"{SUPABASE_URL}/rest/v1/tasks?user_id=eq.{user_id}&order=id.desc&limit={limit}",
+        headers=_h(), timeout=15
+    )
+    return r.json() if r.status_code < 400 else []
+
+
+def list_artists(user_id: int) -> list:
+    r = httpx.get(
+        f"{SUPABASE_URL}/rest/v1/artists?user_id=eq.{user_id}&order=id.desc",
+        headers=_h(), timeout=15
+    )
+    return r.json() if r.status_code < 400 else []
+
+
+def add_artist(user_id: int, name: str, voice: str, style: str) -> dict:
+    row = {"user_id": user_id, "name": name, "voice": voice, "style": style}
+    r = httpx.post(f"{SUPABASE_URL}/rest/v1/artists", headers=_h(), json=row, timeout=15)
+    return r.json()[0]
+
+
+def list_albums(user_id: int) -> list:
+    r = httpx.get(
+        f"{SUPABASE_URL}/rest/v1/albums?user_id=eq.{user_id}&order=id.desc",
+        headers=_h(), timeout=15
+    )
+    return r.json() if r.status_code < 400 else []
+
+
+def add_album(user_id: int, title: str, artist_id=None) -> dict:
+    row = {"user_id": user_id, "title": title, "artist_id": artist_id}
+    r = httpx.post(f"{SUPABASE_URL}/rest/v1/albums", headers=_h(), json=row, timeout=15)
+    return r.json()[0]
+
+
+def list_tracks(user_id: int, limit: int = 8) -> list:
+    r = httpx.get(
+        f"{SUPABASE_URL}/rest/v1/tracks?user_id=eq.{user_id}&order=id.desc&limit={limit}",
+        headers=_h(), timeout=15
+    )
     return r.json() if r.status_code < 400 else []
