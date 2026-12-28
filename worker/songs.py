@@ -70,6 +70,15 @@ def _embed_tags(mp3: str, title: str, artist: str, genre: str, cover: str | None
     tags.save()
 
 
+def _extract_title(text: str, fallback: str) -> tuple[str, str]:
+    lines = (text or "").strip().splitlines()
+    if lines and lines[0].upper().startswith("TITLE:"):
+        title = lines[0].split(":", 1)[1].strip() or fallback
+        rest = "\n".join(lines[1:]).strip()
+        return title[:60], rest or text
+    return fallback[:60], text
+
+
 def generate_song(task: dict):
     user_id = task["user_id"]
     payload = task["payload"]
@@ -85,7 +94,12 @@ def generate_song(task: dict):
     struct = s.get("song_structure", "auto")
     instr = s.get("song_instruments", "")
 
-    _send_msg(user_id, f"🎼 Взял песню в работу: «{prompt}».\nПишу текст ({genre}, {mood}, BPM {bpm})...")
+    auto_mode = bool(payload.get("auto")) or str(prompt).upper() == "AUTO"
+
+    if auto_mode:
+        _send_msg(user_id, "🎼 Взял задачу: 🤖 сам придумываю актуальную тему и текст песни...")
+    else:
+        _send_msg(user_id, f"🎼 Взял песню в работу: «{prompt}».\nПишу текст ({genre}, {mood}, BPM {bpm})...")
 
     structure_hint = {
         "auto": "[Intro][Verse 1][Chorus][Verse 2][Chorus][Bridge][Outro]",
@@ -94,15 +108,26 @@ def generate_song(task: dict):
         "short": "[Verse][Chorus]",
     }.get(struct, "[Verse][Chorus]")
 
-    lyrics_prompt = (
-        f"Напиши текст песни на языке {lang} по теме: «{prompt}».\n"
-        f"Жанр: {genre}. Настроение: {mood}. BPM: {bpm}. Вокал: {vocal_type}. "
-        f"Инструменты: {instr or 'на усмотрение'}.\n"
-        f"Разметь структуру тегами: {structure_hint}.\n"
-        f"Верни только текст с тегами."
-    )
-    lyrics = call_llm(lyrics_prompt)
-    title = prompt[:40].strip().capitalize()
+    if auto_mode:
+        lyrics_prompt = (
+            f"Ты популярный songwriter. Придумай сам цепляющую, актуальную тему и напиши текст песни на языке {lang}.\n"
+            f"Жанр: {genre}. Настроение: {mood}. BPM: {bpm}. Вокал: {vocal_type}. "
+            f"Инструменты: {instr or 'на усмотрение'}.\n"
+            f"Разметь структуру тегами: {structure_hint}.\n"
+            f"Верни сначала строку TITLE: название, затем сам текст с тегами."
+        )
+    else:
+        lyrics_prompt = (
+            f"Напиши текст песни на языке {lang} по теме: «{prompt}».\n"
+            f"Жанр: {genre}. Настроение: {mood}. BPM: {bpm}. Вокал: {vocal_type}. "
+            f"Инструменты: {instr or 'на усмотрение'}.\n"
+            f"Разметь структуру тегами: {structure_hint}.\n"
+            f"Верни только текст с тегами."
+        )
+
+    raw_lyrics = call_llm(lyrics_prompt)
+    default_title = "AI Song" if auto_mode else prompt[:40].strip().capitalize()
+    title, lyrics = _extract_title(raw_lyrics, default_title)
 
     tmpdir = tempfile.mkdtemp(prefix=f"song_{task['id']}_")
     v1 = os.path.join(tmpdir, "v1.mp3")
