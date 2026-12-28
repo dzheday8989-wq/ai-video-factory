@@ -40,6 +40,12 @@ def main_menu():
     )
 
 
+def auto_inline_kb(mode: str):
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✨ Придумай сам (тренды/популярное)", callback_data=f"auto:{mode}")]
+    ])
+
+
 def settings_menu_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🎬 Видео / длительность", callback_data="set:video"),
