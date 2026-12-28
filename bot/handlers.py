@@ -8,10 +8,9 @@ from bot.config import ADMIN_ID
 from bot.keyboards import (
     main_menu, settings_menu_kb, video_settings_kb, voice_kb,
     song_settings_kb, cartoon_settings_kb, ad_kb, persona_kb,
-    cartoon_style_kb, publish_choice_kb,
+    cartoon_style_kb, publish_choice_kb, auto_inline_kb,
     VOICES, CARTOON_STYLES, DURATIONS,
     SONG_GENRES, SONG_MOODS, SONG_VOCALS, SONG_LANGS, SONG_STRUCTS,
-    MOODS, GENDERS,
 )
 from bot.storage import (
     get_settings, save_settings, enqueue, list_tasks,
@@ -34,7 +33,6 @@ class States(StatesGroup):
     album_title = State()
     mv_track = State()
     song_instr = State()
-    song_bpm_custom = State()
     toon_char_ref = State()
 
 
@@ -49,6 +47,8 @@ MENU_TEXTS = {
     "📋 Мои задачи",
     "ℹ️ Инфо",
 }
+
+AUTO_WORDS = ("придумай", "сам", "авто", "тренд", "популяр", "рандом", "на свой вкус", "любую тему")
 
 CYCLES = {
     "clips": [4, 6, 8, 12, 20],
@@ -67,6 +67,11 @@ def _cycle(cur, vals):
 
 def _is_menu_text(text: str) -> bool:
     return (not text) or text.startswith("/") or text in MENU_TEXTS
+
+
+def _is_auto(text: str) -> bool:
+    t = (text or "").strip().lower()
+    return (not t) or any(w in t for w in AUTO_WORDS)
 
 
 @router.message(Command("start"))
@@ -380,6 +385,25 @@ async def persona_set(call: CallbackQuery):
     await call.answer("Сохранено")
 
 
+# ---------------- Авто-режим (ИИ сам придумает) ----------------
+
+@router.callback_query(F.data.startswith("auto:"))
+async def auto_callback(call: CallbackQuery, state: FSMContext):
+    mode = call.data.split(":")[1]
+    await state.clear()
+    s = get_settings(ADMIN_ID)
+    if mode == "clip":
+        tid = enqueue(ADMIN_ID, "clip", {"topic": "AUTO", "auto": True, "settings": s})
+        await call.message.answer(f"🤖 Задача #{tid}: ИИ сам придумает трендовую тему и сделает клип.")
+    elif mode == "cartoon":
+        tid = enqueue(ADMIN_ID, "cartoon", {"topic": "AUTO", "auto": True, "settings": s})
+        await call.message.answer(f"🤖 Задача #{tid}: ИИ сам придумает идею мультика и сделает ролик.")
+    elif mode == "song":
+        tid = enqueue(ADMIN_ID, "song", {"prompt": "AUTO", "auto": True, "settings": s})
+        await call.message.answer(f"🤖 Задача #{tid}: ИИ сам придумает тему и текст песни.")
+    await call.answer()
+
+
 # ---------------- Создать клип ----------------
 
 @router.message(F.text == "🎬 Создать клип")
@@ -387,22 +411,28 @@ async def ask_topic(message: Message, state: FSMContext):
     if message.from_user.id != ADMIN_ID:
         return
     await state.set_state(States.clip_prompt)
-    await message.answer("Напиши тему или сценарий для ролика:")
+    await message.answer(
+        "Напиши тему или сценарий для ролика.\n"
+        "Или нажми кнопку ниже — ИИ сам придумает самую популярную и интересную тему.",
+        reply_markup=auto_inline_kb("clip")
+    )
 
 
 @router.message(States.clip_prompt)
 async def create_clip(message: Message, state: FSMContext):
     text = (message.text or "").strip()
     await state.clear()
-    if _is_menu_text(text):
+    if text in MENU_TEXTS:
         await message.answer("🚀 Выбери действие:", reply_markup=main_menu())
         return
     s = get_settings(ADMIN_ID)
-    task_id = enqueue(ADMIN_ID, "clip", {"topic": text, "settings": s})
+    auto = _is_auto(text)
+    topic = "AUTO" if auto else text
+    task_id = enqueue(ADMIN_ID, "clip", {"topic": topic, "auto": auto, "settings": s})
     await message.answer(
         f"🎬 Задача #{task_id} в очереди.\n"
-        f"Длительность: {s.get('duration_custom') or s.get('duration_min', 1)} мин, "
-        f"голос: {VOICES.get(s.get('tts_voice'), s.get('tts_voice'))}."
+        f"Тема: {'🤖 ИИ придумает сам (тренды)' if auto else text}\n"
+        f"Длительность: {s.get('duration_custom') or s.get('duration_min', 1)} мин."
     )
 
 
@@ -413,20 +443,26 @@ async def ask_cartoon(message: Message, state: FSMContext):
     if message.from_user.id != ADMIN_ID:
         return
     await state.set_state(States.cartoon_prompt)
-    await message.answer("Напиши идею мультика (сюжет, персонажи):", reply_markup=main_menu())
+    await message.answer(
+        "Напиши идею мультика (сюжет, персонажи) или нажми «Придумай сам»:",
+        reply_markup=auto_inline_kb("cartoon")
+    )
 
 
 @router.message(States.cartoon_prompt)
 async def create_cartoon(message: Message, state: FSMContext):
     text = (message.text or "").strip()
     await state.clear()
-    if _is_menu_text(text):
+    if text in MENU_TEXTS:
         await message.answer("🚀 Выбери действие:", reply_markup=main_menu())
         return
     s = get_settings(ADMIN_ID)
-    task_id = enqueue(ADMIN_ID, "cartoon", {"topic": text, "settings": s})
+    auto = _is_auto(text)
+    topic = "AUTO" if auto else text
+    task_id = enqueue(ADMIN_ID, "cartoon", {"topic": topic, "auto": auto, "settings": s})
     await message.answer(
         f"🧸 Мультик поставлен в очередь (задача #{task_id}).\n"
+        f"Тема: {'🤖 ИИ придумает сам' if auto else text}\n"
         f"Стиль: {s.get('cartoon_style')}."
     )
 
@@ -496,10 +532,9 @@ async def song_start(message: Message, state: FSMContext):
     s = get_settings(ADMIN_ID)
     await state.set_state(States.song_topic)
     await message.answer(
-        "🎼 Напиши тему песни или текст.\n"
-        f"Текущие настройки: {s.get('song_genre')}, {s.get('song_mood')}, "
-        f"BPM {s.get('song_bpm')}, вокал {s.get('song_vocal_type')}.\n"
-        "Можно указать в тексте: «соло» / «дуэт» / «хор» и стиль."
+        "🎼 Напиши тему песни или текст. Или нажми «Придумай сам».\n"
+        f"Настройки: {s.get('song_genre')}, {s.get('song_mood')}, BPM {s.get('song_bpm')}, вокал {s.get('song_vocal_type')}.",
+        reply_markup=auto_inline_kb("song")
     )
 
 
@@ -507,11 +542,13 @@ async def song_start(message: Message, state: FSMContext):
 async def song_create(message: Message, state: FSMContext):
     text = (message.text or "").strip()
     await state.clear()
-    if _is_menu_text(text):
+    if text in MENU_TEXTS:
         await message.answer("🚀 Выбери действие:", reply_markup=main_menu())
         return
     s = get_settings(ADMIN_ID)
-    task_id = enqueue(ADMIN_ID, "song", {"prompt": text, "settings": s})
+    auto = _is_auto(text)
+    prompt = "AUTO" if auto else text
+    task_id = enqueue(ADMIN_ID, "song", {"prompt": prompt, "auto": auto, "settings": s})
     await message.answer(f"🎼 Задача #{task_id} в очереди. Пришлю песню и обложку.")
 
 
@@ -618,9 +655,9 @@ async def info(message: Message, state: FSMContext):
         return
     await message.answer(
         "ℹ️ **AI-видеофабрика**\n\n"
-        "🎬 **Создать клип** — напиши тему; бот сделает сценарий, озвучку, субтитры, хук и превью.\n"
-        "🧸 **Мультик** — напиши сюжет; используется выбранный стиль и референс персонажа.\n"
-        "🎼 **Создать песню** — тема/текст; можно указать соло/дуэт/хор. Настройки жанра, BPM и вокала — в «Настройки песен».\n"
+        "🎬 **Создать клип** — напиши тему или нажми «Придумай сам» — ИИ сам выберет трендовую тему.\n"
+        "🧸 **Мультик** — идея или «Придумай сам»; стиль и референс персонажа в «Настройках мультиков».\n"
+        "🎼 **Создать песню** — тема или «Придумай сам»; жанр, BPM, вокал (соло/дуэт/хор) — в «Настройках песен».\n"
         "🎤 **ИИ-Артист** — создать артиста (имя, голос, стиль).\n"
         "💿 **Альбомы** — создать альбом для группировки треков.\n"
         "🎵 **Клип под песню** — выбрать id песни и сгенерировать клип.\n"
