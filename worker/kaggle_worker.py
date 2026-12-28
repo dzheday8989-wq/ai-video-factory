@@ -1,6 +1,7 @@
 import os
 import time
 import socket
+import threading
 from datetime import datetime, timezone
 import httpx
 
@@ -47,6 +48,27 @@ def finish(task_id: int, status: str, error: str | None = None):
     )
 
 
+def start_heartbeat(task_id: int):
+    stop = threading.Event()
+
+    def loop():
+        while not stop.is_set():
+            try:
+                httpx.patch(
+                    f"{SUPABASE_URL}/rest/v1/tasks?id=eq.{task_id}",
+                    headers=HEADERS,
+                    json={"heartbeat_at": datetime.now(timezone.utc).isoformat()},
+                    timeout=10,
+                )
+            except Exception:
+                pass
+            stop.wait(60)
+
+    t = threading.Thread(target=loop, daemon=True)
+    t.start()
+    return stop
+
+
 def handle(task: dict):
     t = task["type"]
     if t == "clip":
@@ -67,6 +89,7 @@ if __name__ == "__main__":
             worked = True
             tid = task["id"]
             print(f"[{lane}] взял #{tid} ({task['type']})")
+            hb = start_heartbeat(tid)
             try:
                 handle(task)
                 finish(tid, "done")
@@ -74,6 +97,8 @@ if __name__ == "__main__":
             except Exception as e:
                 print(f"❌ Ошибка #{tid}: {e}")
                 finish(tid, "error", str(e))
+            finally:
+                hb.set()
             break
         if not worked:
             time.sleep(5)
