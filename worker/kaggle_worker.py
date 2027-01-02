@@ -41,6 +41,18 @@ def finish(task_id: int, status: str, error: str | None = None):
     httpx.patch(f"{SUPABASE_URL}/rest/v1/tasks?id=eq.{task_id}", headers=HEADERS, json=body, timeout=15)
 
 
+def set_eta(task_id: int, seconds: int):
+    try:
+        httpx.patch(
+            f"{SUPABASE_URL}/rest/v1/tasks?id=eq.{task_id}",
+            headers=HEADERS,
+            json={"eta_seconds": int(seconds)},
+            timeout=10,
+        )
+    except Exception:
+        pass
+
+
 def start_heartbeat(task_id: int):
     stop = threading.Event()
 
@@ -94,12 +106,29 @@ def handle(task: dict):
     elif t == "publish_job":
         from worker.publish import handle_publish
         handle_publish(task)
-    elif t == "model_portrait":
-        raise RuntimeError("model_portrait: в разработке")
-    elif t == "tts_only":
-        raise RuntimeError("tts_only: в разработке")
     else:
         raise RuntimeError(f"Неизвестный тип задачи: {t}")
+
+
+def _estimate(task: dict) -> int:
+    t = task["type"]
+    payload = task.get("payload", {})
+    settings = payload.get("settings", {})
+    if t in ("clip", "cartoon"):
+        dur = int(settings.get("duration_sec") or 60)
+        scenes = int(settings.get("clips") or max(1, (dur + 9) // 10))
+        return max(15, scenes * 12)
+    if t == "song":
+        return 25
+    if t in ("photo_video", "track_video"):
+        return 30
+    if t == "music_video":
+        return 40
+    if t in ("series", "film"):
+        return 60
+    if t in ("export_cloud", "publish_job"):
+        return 15
+    return 20
 
 
 if __name__ == "__main__":
@@ -114,6 +143,7 @@ if __name__ == "__main__":
             worked = True
             tid = task["id"]
             print(f"[{lane}] взял #{tid} ({task['type']})")
+            set_eta(tid, _estimate(task))
             hb = start_heartbeat(tid)
             try:
                 handle(task)
