@@ -404,7 +404,12 @@ def _send_video(chat_id: int, path: str, caption: str = ""):
             files={"video": f},
             timeout=300,
         )
-
+try:
+    from bot.storage import upload_file_to_storage
+    with open(final, "rb") as f:
+        upload_file_to_storage(f"tasks/{task['id']}/final.mp4", f.read(), "video/mp4")
+except Exception as e:
+    print("upload final to storage failed:", e)
 
 def render_clip(task: dict) -> str:
     user_id = task["user_id"]
