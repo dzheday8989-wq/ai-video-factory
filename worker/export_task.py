@@ -50,8 +50,7 @@ def handle_export_cloud(task: dict):
     else:
         res = save_video_to_yandex(file_bytes, name)
 
-    url = res.get("public_url") or ""
     _send_message(
         user_id,
-        f"☁️ Файл сохранён в Яндекс.Диск:\n{url or 'ссылка недоступна'}"
+        f"☁️ Файл сохранён в Яндекс.Диск:\n{res.get('public_url') or 'ссылка недоступна'}"
     )
