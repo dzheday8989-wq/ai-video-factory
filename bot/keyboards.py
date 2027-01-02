@@ -279,3 +279,16 @@ def streamer_actions_kb(streamer_id: int):
         [InlineKeyboardButton(text="🎵 Музыкальный стрим", callback_data=f"streamer:music:{streamer_id}")],
         [InlineKeyboardButton(text="⬅️ Стримеры", callback_data="streamer:list")],
     ])
+
+def cloud_settings_kb(s: dict):
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text=f"☁️ Авто-сохранение: {'ВКЛ' if s.get('cloud_auto', False) else 'ВЫКЛ'}",
+            callback_data="cloud:auto"
+        )],
+        [InlineKeyboardButton(
+            text=f"📍 Провайдер: {s.get('cloud_provider', 'yandex')}",
+            callback_data="cloud:provider"
+        )],
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:settings")],
+    ])
