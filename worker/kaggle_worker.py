@@ -62,24 +62,6 @@ def start_heartbeat(task_id: int):
     return stop
 
 
-def _send_msg(chat_id: int, text: str):
-    try:
-        httpx.post(
-            f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
-            data={"chat_id": chat_id, "text": text[:4000]},
-            timeout=30,
-        )
-    except Exception:
-        pass
-
-
-def _soon(task: dict, what: str):
-    _send_msg(
-        task["user_id"],
-        f"🚧 Задача #{task['id']} ({what}) принята, но функция ещё в разработке."
-    )
-
-
 def handle(task: dict):
     t = task["type"]
     if t in ("clip", "cartoon"):
@@ -94,23 +76,28 @@ def handle(task: dict):
     elif t == "song":
         from worker.songs import generate_song
         generate_song(task)
-    elif t == "photo_video":
-        _soon(task, "видео по фото")
-    elif t == "track_video":
-        _soon(task, "видео под трек")
     elif t == "music_video":
-        _soon(task, "клип под песню")
+        from worker.music_video import handle_music_video
+        handle_music_video(task)
+    elif t == "photo_video":
+        from worker.photo_video import handle_photo_video
+        handle_photo_video(task)
+    elif t == "track_video":
+        from worker.track_video import handle_track_video
+        handle_track_video(task)
     elif t in ("series", "film"):
-        _soon(task, "сериал/фильм")
-    elif t == "publish_job":
-        _soon(task, "публикация")
+        from worker.series import handle_series
+        handle_series(task)
     elif t == "export_cloud":
-    from worker.export_task import handle_export_cloud
-    handle_export_cloud(task)
+        from worker.export_task import handle_export_cloud
+        handle_export_cloud(task)
+    elif t == "publish_job":
+        from worker.publish import handle_publish
+        handle_publish(task)
     elif t == "model_portrait":
-        _soon(task, "портрет модели")
+        raise RuntimeError("model_portrait: в разработке")
     elif t == "tts_only":
-        _soon(task, "только озвучка")
+        raise RuntimeError("tts_only: в разработке")
     else:
         raise RuntimeError(f"Неизвестный тип задачи: {t}")
 
@@ -142,10 +129,7 @@ if __name__ == "__main__":
             ticks += 1
             if ticks % 60 == 0:
                 try:
-                    httpx.post(
-                        f"{SUPABASE_URL}/rest/v1/rpc/reap_stuck_tasks",
-                        headers=HEADERS, json={}, timeout=10
-                    )
+                    httpx.post(f"{SUPABASE_URL}/rest/v1/rpc/reap_stuck_tasks", headers=HEADERS, json={}, timeout=10)
                 except Exception:
                     pass
             time.sleep(5)
