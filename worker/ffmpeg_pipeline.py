@@ -58,8 +58,7 @@ def _send_msg(chat_id: int, text: str):
 def _download_tg_file(file_id: str, out_path: str) -> bool:
     r = httpx.get(
         f"https://api.telegram.org/bot{BOT_TOKEN}/getFile",
-        params={"file_id": file_id},
-        timeout=30,
+        params={"file_id": file_id}, timeout=30
     )
     if r.status_code >= 400:
         return False
@@ -141,11 +140,7 @@ def _ass_time(t: float) -> str:
 def _write_ass(scenes_with_dur, ass_path: str, color_name: str):
     primary = ASS_COLORS.get(color_name, "&H0000FFFF")
     header = (
-        "[Script Info]\n"
-        "ScriptType: v4.00+\n"
-        "PlayResX: 1080\n"
-        "PlayResY: 1920\n"
-        "WrapStyle: 2\n\n"
+        "[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\nWrapStyle: 2\n\n"
         "[V4+ Styles]\n"
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
@@ -185,7 +180,7 @@ def _write_ass(scenes_with_dur, ass_path: str, color_name: str):
         f.write(header + "\n".join(lines) + "\n")
 
 
-def _parse_scenes(raw: str, topic: str, n: int, cartoon: bool, duration_min: int):
+def _parse_scenes(raw: str, topic: str, n: int, cartoon: bool, duration_sec: int):
     try:
         start = raw.find("{")
         end = raw.rfind("}") + 1
@@ -293,229 +288,4 @@ def _add_ad(in_path: str, out_path: str, tmpdir: str, settings: dict, total_dur:
     ad_file_id = settings.get("ad_file_id")
     ad_text = (settings.get("ad_text") or "").strip()
     ad_position = settings.get("ad_position", "corner")
-    ad_dur = int(settings.get("ad_duration", 5) or 5)
-    ad_opacity = int(settings.get("ad_opacity", 100) or 100) / 100.0
-    start = max(0.0, total_dur / 2 - ad_dur / 2)
-    end = min(total_dur, start + ad_dur)
-
-    pos_map = {
-        "corner": "W-w-24:H-h-90",
-        "center": "(W-w)/2:(H-h)/2",
-        "top": "(W-w)/2:90",
-        "bottom": "(W-w)/2:H-h-90",
-    }
-    xy = pos_map.get(ad_position, pos_map["corner"])
-
-    ad_path = None
-    if ad_file_id:
-        candidate = os.path.join(tmpdir, "ad_banner.png")
-        if _download_tg_file(ad_file_id, candidate):
-            ad_path = candidate
-
-    vf_extra = []
-    if ad_text:
-        safe = ad_text.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "\\%")
-        vf_extra.append(
-            f"drawtext=text='{safe}':x=(w-text_w)/2:y=h-140:"
-            f"fontsize=36:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=10"
-        )
-
-    if not ad_path and not vf_extra:
-        subprocess.run(["ffmpeg", "-y", "-i", in_path, "-c", "copy", out_path], check=True)
-        return
-
-    try:
-        if ad_path:
-            cmd = [
-                "ffmpeg", "-y",
-                "-i", in_path,
-                "-loop", "1", "-i", ad_path,
-                "-filter_complex",
-                f"[1:v]scale=300:-1,format=rgba,colorchannelmixer=aa={ad_opacity}[ad];"
-                f"[0:v][ad]overlay={xy}:enable='between(t,{start:.2f},{end:.2f})':shortest=1[v0]"
-                + (f";[v0]{','.join(vf_extra)}[v]" if vf_extra else ""),
-                "-map", "[v]" if vf_extra else "[v0]", "-map", "0:a",
-                "-t", f"{total_dur:.3f}",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
-                "-c:a", "copy", out_path
-            ]
-            subprocess.run(cmd, check=True)
-        else:
-            subprocess.run([
-                "ffmpeg", "-y", "-i", in_path,
-                "-vf", ",".join(vf_extra),
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
-                "-c:a", "copy", out_path
-            ], check=True)
-    except Exception as e:
-        print("Ad pass failed, skip:", e)
-        subprocess.run(["ffmpeg", "-y", "-i", in_path, "-c", "copy", out_path], check=True)
-
-
-def _make_thumbnail(video_path: str, out_jpg: str, title: str, tmpdir: str):
-    raw = os.path.join(tmpdir, "thumb_raw.jpg")
-    subprocess.run(["ffmpeg", "-y", "-ss", "1.0", "-i", video_path, "-frames:v", "1", raw], check=True)
-    safe = title.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "\\%")
-    try:
-        subprocess.run([
-            "ffmpeg", "-y", "-i", raw,
-            "-vf",
-            f"scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
-            f"drawtext=text='{safe}':x=(w-text_w)/2:y=140:fontsize=68:fontcolor=yellow:"
-            f"box=1:boxcolor=black@0.7:boxborderw=18",
-            "-frames:v", "1", out_jpg
-        ], check=True)
-    except Exception as e:
-        print("Thumbnail text draw failed, use raw frame:", e)
-        os.replace(raw, out_jpg)
-
-
-def _send_photo(chat_id: int, path: str, caption: str = ""):
-    try:
-        with open(path, "rb") as f:
-            httpx.post(
-                f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto",
-                data={"chat_id": chat_id, "caption": caption[:1000]},
-                files={"photo": f},
-                timeout=120,
-            )
-    except Exception as e:
-        print("send_photo error:", e)
-
-
-def _send_video(chat_id: int, path: str, caption: str = ""):
-    size_mb = os.path.getsize(path) / (1024 * 1024)
-    send_path = path
-    if size_mb > 44.0:
-        small = path.replace(".mp4", "_small.mp4")
-        subprocess.run([
-            "ffmpeg", "-y", "-i", path,
-            "-vf", "scale=-2:720",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "29",
-            "-c:a", "aac", "-b:a", "128k",
-            "-movflags", "+faststart", small
-        ], check=True)
-        if os.path.exists(small):
-            send_path = small
-    with open(send_path, "rb") as f:
-        httpx.post(
-            f"https://api.telegram.org/bot{BOT_TOKEN}/sendVideo",
-            data={"chat_id": chat_id, "caption": caption[:1000]},
-            files={"video": f},
-            timeout=300,
-        )
-try:
-    from bot.storage import upload_file_to_storage
-    with open(final, "rb") as f:
-        upload_file_to_storage(f"tasks/{task['id']}/final.mp4", f.read(), "video/mp4")
-except Exception as e:
-    print("upload final to storage failed:", e)
-
-def render_clip(task: dict) -> str:
-    user_id = task["user_id"]
-    payload = task["payload"]
-    topic = payload.get("topic", "интересный факт")
-    settings = payload.get("settings", {})
-    cartoon = task.get("mode") == "cartoon" or task.get("type") == "cartoon"
-    cartoon_style = settings.get("cartoon_style", "Pixar 3D")
-
-    duration_min = int(settings.get("duration_custom") or settings.get("duration_min") or 1)
-    duration_min = max(1, min(30, duration_min))
-    scenes_n = int(settings.get("clips") or max(6, duration_min * 6))
-    scenes_n = max(4, min(60, scenes_n))
-
-    auto_mode = bool(payload.get("auto")) or str(topic).upper() == "AUTO"
-
-    update_progress(task["id"], "Пишу сценарий...")
-    _send_msg(
-        user_id,
-        f"⚙️ Взял задачу #{task['id']} ({'мультик' if cartoon else 'клип'}). "
-        f"{'🤖 Сам выбираю трендовую тему...' if auto_mode else f'Тема: «{topic}».'} Пишу сценарий..."
-    )
-
-    if auto_mode:
-        prompt = (
-            "Ты вирусный продюсер Shorts/TikTok. Проанализируй, какие темы сейчас максимально популярны "
-            "(интригующие факты, тайны, неожиданные повороты, лайфхаки, фантастика, милые животные, исторические загадки). "
-            "Сам выбери самую цепляющую идею и придумай заголовок.\n"
-            f"Сделай ровно {scenes_n} сцен. Общая длительность озвучки примерно {duration_min} мин.\n"
-            "Каждая сцена: 2-3 предложения для озвучки (20-35 слов) и подробный английский промпт для картинки.\n"
-            "Верни строго JSON без markdown:\n"
-            "{\"title\": \"цепляющий заголовок на русском\", "
-            "\"scenes\": [{\"text\": \"русский текст\", \"image\": \"english image prompt\"}]}"
-        )
-    else:
-        style_note = f"Стиль мультика: {cartoon_style}." if cartoon else "Стиль: кинематографичный."
-        prompt = (
-            f"Ты сценарист коротких видео на русском. Тема: «{topic}». {style_note}\n"
-            f"Сделай ровно {scenes_n} сцен. Общая длительность озвучки примерно {duration_min} мин.\n"
-            "Каждая сцена: 2-3 предложения для озвучки (20-35 слов) и подробный английский промпт для картинки.\n"
-            "Верни строго JSON без markdown:\n"
-            "{\"title\": \"цепляющий заголовок на русском\", "
-            "\"scenes\": [{\"text\": \"русский текст\", \"image\": \"english image prompt\"}]}"
-        )
-
-    raw = call_llm(prompt)
-    scenes, title = _parse_scenes(raw, topic if not auto_mode else "трендовая тема", scenes_n, cartoon, duration_min)
-
-    tmpdir = tempfile.mkdtemp(prefix=f"clip_{task['id']}_")
-    voice = (settings.get("tts_voice") or "dasha").lower()
-    speed = float(settings.get("speed", 1.0) or 1.0) * float(settings.get("tts_speed", 1.0) or 1.0)
-    speed = max(0.8, min(1.4, speed))
-
-    scene_files = []
-    scenes_with_dur = []
-
-    for i, sc in enumerate(scenes):
-        update_progress(task["id"], f"Сцена {i+1}/{len(scenes)}: озвучка + картинка")
-        audio_path = os.path.join(tmpdir, f"scene_{i}.mp3")
-        synthesize(sc["text"], audio_path, voice=voice, speed=speed)
-        dur = _audio_duration(audio_path)
-
-        img_path = os.path.join(tmpdir, f"img_{i}.jpg")
-        _download_img(sc["image"], img_path, cartoon=cartoon)
-
-        sc_mp4 = os.path.join(tmpdir, f"scene_{i}.mp4")
-        _make_scene_video(img_path, audio_path, sc_mp4, dur)
-        scene_files.append(sc_mp4)
-        scenes_with_dur.append((sc["text"], dur))
-
-    update_progress(task["id"], "Склеиваю сцены...")
-    joined = os.path.join(tmpdir, "joined.mp4")
-    _concat_scenes(scene_files, joined, tmpdir)
-    total_dur = sum(d for _, d in scenes_with_dur)
-
-    ass_path = os.path.join(tmpdir, "subs.ass")
-    _write_ass(scenes_with_dur, ass_path, settings.get("color", "Жёлтый"))
-
-    update_progress(task["id"], "Уникализация...")
-    step_unique = os.path.join(tmpdir, "step_unique.mp4")
-    _apply_unique(joined, step_unique, settings)
-
-    update_progress(task["id"], "Субтитры и хук-баннер...")
-    step_subs = os.path.join(tmpdir, "step_subs.mp4")
-    _burn_subs_hook(step_unique, step_subs, tmpdir, settings, title)
-
-    current = step_subs
-    if settings.get("progress", False):
-        update_progress(task["id"], "Прогресс-бар...")
-        step_prog = os.path.join(tmpdir, "step_prog.mp4")
-        _add_progress(current, step_prog, total_dur)
-        current = step_prog
-
-    update_progress(task["id"], "Реклама...")
-    final = os.path.join(tmpdir, "final.mp4")
-    _add_ad(current, final, tmpdir, settings, total_dur)
-
-    if settings.get("thumbnail", True):
-        thumb = os.path.join(tmpdir, "thumb.jpg")
-        _make_thumbnail(final, thumb, title, tmpdir)
-        _send_photo(user_id, thumb, f"🖼 Превью для «{title}»")
-
-    update_progress(task["id"], "Отправляю в Telegram...")
-    _send_video(
-        user_id, final,
-        f"🎬 {'Мультик' if cartoon else 'Клип'} #{task['id']} готов!\n"
-        f"Тема: {title if auto_mode else topic}\nДлительность: ~{duration_min} мин"
-    )
-    return final
+    ad_dur
