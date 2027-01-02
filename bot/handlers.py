@@ -454,4 +454,843 @@ async def toon_cfg_action(call: CallbackQuery, state: FSMContext):
     elif key == "emotion":
         s["scene_emotion"] = _cycle(s.get("scene_emotion"), EMOTIONS)
     elif key == "char":
-        await state.set_state(States.toon
+        await state.set_state(States.toon_char_ref)
+        await call.message.answer("Пришли фото/референс персонажа или описание:")
+        await call.answer()
+        return
+
+    save_settings(ADMIN_ID, s)
+    await call.message.edit_reply_markup(reply_markup=cartoon_settings_kb(s))
+    await call.answer("Сохранено")
+
+
+@router.message(States.toon_char_ref)
+async def toon_char_save(message: Message, state: FSMContext):
+    await state.clear()
+    s = get_settings(ADMIN_ID)
+    if message.photo:
+        s["character_ref"] = message.photo[-1].file_id
+        save_settings(ADMIN_ID, s)
+        await message.answer("✅ Референс персонажа сохранён (фото).")
+        return
+    text = (message.text or "").strip()
+    if _is_menu_text(text):
+        await message.answer("Отменено.", reply_markup=main_menu())
+        return
+    s["character_ref"] = text
+    save_settings(ADMIN_ID, s)
+    await message.answer(f"✅ Референс персонажа сохранён: {text[:100]}")
+
+
+@router.callback_query(F.data == "set:ad")
+async def open_ad(call: CallbackQuery):
+    s = get_settings(ADMIN_ID)
+    await call.message.edit_text("📢 Настройки рекламы:", reply_markup=ad_kb(s))
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("ad:"))
+async def ad_action(call: CallbackQuery, state: FSMContext):
+    parts = call.data.split(":")
+    action = parts[1]
+    s = get_settings(ADMIN_ID)
+
+    if action == "toggle":
+        s["ad"] = not s.get("ad", False)
+    elif action == "text":
+        await state.set_state(States.ad_text)
+        await call.message.answer("Напиши текст/ссылку канала (@my_channel):")
+        await call.answer()
+        return
+    elif action == "photo":
+        await state.set_state(States.ad_photo)
+        await call.message.answer("Пришли картинку баннера (PNG/JPG):")
+        await call.answer()
+        return
+    elif action == "video":
+        await call.message.answer("🎞 Видео-баннер: скоро.")
+        await call.answer()
+        return
+    elif action == "pos":
+        s["ad_position"] = _cycle(s.get("ad_position", "corner"), ["corner", "center", "top", "bottom"])
+    elif action == "dur":
+        s["ad_duration"] = _cycle(int(s.get("ad_duration", 5)), [3, 5, 10, 15])
+    elif action == "opacity":
+        s["ad_opacity"] = _cycle(int(s.get("ad_opacity", 100)), [100, 80, 60, 40])
+    elif action == "preset":
+        s["ad_preset"] = _cycle(s.get("ad_preset", "soft"), ["soft", "aggressive", "native"])
+    elif action == "pre":
+        s["ad_preroll"] = not s.get("ad_preroll", False)
+    elif action == "mid":
+        s["ad_midroll"] = not s.get("ad_midroll", False)
+    elif action == "post":
+        s["ad_postroll"] = not s.get("ad_postroll", False)
+
+    save_settings(ADMIN_ID, s)
+    await call.message.edit_reply_markup(reply_markup=ad_kb(s))
+    await call.answer("Сохранено")
+
+
+@router.message(States.ad_text)
+async def save_ad_text(message: Message, state: FSMContext):
+    text = (message.text or "").strip()
+    await state.clear()
+    if _is_menu_text(text):
+        await message.answer("Отменено.", reply_markup=main_menu())
+        return
+    s = get_settings(ADMIN_ID)
+    s["ad_text"] = text
+    save_settings(ADMIN_ID, s)
+    await message.answer(f"✅ Текст рекламы сохранён: {text}")
+
+
+@router.message(States.ad_photo, F.photo)
+async def save_ad_photo(message: Message, state: FSMContext):
+    await state.clear()
+    s = get_settings(ADMIN_ID)
+    s["ad_file_id"] = message.photo[-1].file_id
+    s["ad_type"] = "photo"
+    save_settings(ADMIN_ID, s)
+    await message.answer("✅ Баннер рекламы сохранён.")
+
+
+@router.message(States.ad_photo)
+async def cancel_ad_photo(message: Message, state: FSMContext):
+    await state.clear()
+    await message.answer("Отменено.", reply_markup=main_menu())
+
+
+@router.callback_query(F.data == "set:persona")
+async def open_persona(call: CallbackQuery):
+    s = get_settings(ADMIN_ID)
+    await call.message.edit_text("🧠 Настрой персонажа бота:", reply_markup=persona_kb(s))
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("persona:"))
+async def persona_set(call: CallbackQuery):
+    parts = call.data.split(":")
+    field = parts[1]
+    s = get_settings(ADMIN_ID)
+    if field == "mood":
+        s["bot_mood"] = parts[2]
+    elif field == "gender":
+        s["bot_gender"] = parts[2]
+    elif field == "test":
+        await call.message.answer("🧪 Тест стиля: скоро.")
+        await call.answer()
+        return
+    save_settings(ADMIN_ID, s)
+    await call.message.edit_reply_markup(reply_markup=persona_kb(s))
+    await call.answer("Сохранено")
+
+
+@router.callback_query(F.data == "set:autopost")
+async def open_autopost(call: CallbackQuery):
+    await call.message.answer("🚀 Автопостинг: скоро.")
+    await call.answer()
+
+
+@router.callback_query(F.data == "set:cloud")
+async def open_cloud(call: CallbackQuery):
+    s = get_settings(ADMIN_ID)
+    await call.message.edit_text("☁️ Настройки облака:", reply_markup=cloud_settings_kb(s))
+    await call.answer()
+
+
+@router.callback_query(F.data == "cloud:auto")
+async def cloud_auto_toggle(call: CallbackQuery):
+    s = get_settings(ADMIN_ID)
+    s["cloud_auto"] = not s.get("cloud_auto", False)
+    save_settings(ADMIN_ID, s)
+    await call.message.edit_reply_markup(reply_markup=cloud_settings_kb(s))
+    await call.answer("Сохранено")
+
+
+@router.callback_query(F.data == "cloud:provider")
+async def cloud_provider_toggle(call: CallbackQuery):
+    s = get_settings(ADMIN_ID)
+    s["cloud_provider"] = "google" if s.get("cloud_provider", "yandex") == "yandex" else "yandex"
+    save_settings(ADMIN_ID, s)
+    await call.message.edit_reply_markup(reply_markup=cloud_settings_kb(s))
+    await call.answer("Сохранено")
+
+
+@router.callback_query(F.data.startswith("cloud:save:"))
+async def cloud_save_click(call: CallbackQuery):
+    parts = call.data.split(":")
+    asset_type = parts[2]
+    asset_id = int(parts[3])
+    tid = enqueue(ADMIN_ID, "export_cloud", {
+        "asset_type": asset_type,
+        "asset_id": asset_id,
+        "target": "yandex",
+    })
+    await call.message.answer(f"☁️ Экспорт задачи #{asset_id} в Яндекс.Диск запущен (задача #{tid}).")
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("auto:"))
+async def auto_callback(call: CallbackQuery, state: FSMContext):
+    mode = call.data.split(":")[1]
+    await state.clear()
+    s = get_settings(ADMIN_ID)
+    if mode == "clip":
+        tid = enqueue(ADMIN_ID, "clip", {"topic": "AUTO", "auto": True, "settings": s})
+        await call.message.answer(f"🤖 Задача #{tid}: ИИ сам придумает трендовую тему.")
+    elif mode == "cartoon":
+        tid = enqueue(ADMIN_ID, "cartoon", {"topic": "AUTO", "auto": True, "settings": s})
+        await call.message.answer(f"🤖 Задача #{tid}: ИИ сам придумает идею мультика.")
+    elif mode == "song":
+        tid = enqueue(ADMIN_ID, "song", {"prompt": "AUTO", "auto": True, "settings": s})
+        await call.message.answer(f"🤖 Задача #{tid}: ИИ сам придумает тему и текст песни.")
+    await call.answer()
+
+
+@router.message(F.text == "🎬 Создать клип")
+async def ask_topic(message: Message, state: FSMContext):
+    if message.from_user.id != ADMIN_ID:
+        return
+    await state.set_state(States.clip_prompt)
+    await message.answer(
+        "Напиши тему или сценарий ролика. Или нажми «Придумай сам»:",
+        reply_markup=auto_inline_kb("clip")
+    )
+
+
+@router.message(States.clip_prompt)
+async def create_clip(message: Message, state: FSMContext):
+    text = (message.text or "").strip()
+    await state.clear()
+    if text in MENU_TEXTS:
+        await message.answer("🚀 Выбери действие:", reply_markup=main_menu())
+        return
+    s = get_settings(ADMIN_ID)
+    auto = _is_auto(text)
+    topic = "AUTO" if auto else text
+    task_id = enqueue(ADMIN_ID, "clip", {"topic": topic, "auto": auto, "settings": s})
+    dur = int(s.get("duration_sec") or 60)
+    await message.answer(
+        f"🎬 Задача #{task_id} в очереди.\n"
+        f"Тема: {'🤖 ИИ придумает сам' if auto else text}\n"
+        f"Длительность: {format_duration(dur)}"
+    )
+
+
+@router.message(F.text == "🧸 Мультик")
+async def ask_cartoon(message: Message, state: FSMContext):
+    if message.from_user.id != ADMIN_ID:
+        return
+    await state.set_state(States.cartoon_prompt)
+    await message.answer(
+        "Напиши идею мультика (сюжет, персонажи) или нажми «Придумай сам»:",
+        reply_markup=auto_inline_kb("cartoon")
+    )
+
+
+@router.message(States.cartoon_prompt)
+async def create_cartoon(message: Message, state: FSMContext):
+    text = (message.text or "").strip()
+    await state.clear()
+    if text in MENU_TEXTS:
+        await message.answer("🚀 Выбери действие:", reply_markup=main_menu())
+        return
+    s = get_settings(ADMIN_ID)
+    auto = _is_auto(text)
+    topic = "AUTO" if auto else text
+    task_id = enqueue(ADMIN_ID, "cartoon", {"topic": topic, "auto": auto, "settings": s})
+    await message.answer(
+        f"🧸 Мультик в очереди (задача #{task_id}).\n"
+        f"Тема: {'🤖 ИИ придумает сам' if auto else text}\n"
+        f"Стиль: {s.get('cartoon_style')}."
+    )
+
+
+@router.message(F.text == "🖼 Видео по фото")
+async def ask_photo_video(message: Message, state: FSMContext):
+    if message.from_user.id != ADMIN_ID:
+        return
+    await state.set_state(States.photo_wait)
+    await message.answer("Пришли фото, затем описание (или напиши «сам»):")
+
+
+@router.message(States.photo_wait, F.photo)
+async def photo_received(message: Message, state: FSMContext):
+    await state.update_data(photo_file_id=message.photo[-1].file_id)
+    await state.set_state(States.photo_topic)
+    await message.answer("Фото принято. Напиши описание/тему (или «сам»):")
+
+
+@router.message(States.photo_topic)
+async def photo_topic_received(message: Message, state: FSMContext):
+    text = (message.text or "").strip()
+    d = await state.get_data()
+    await state.clear()
+    file_id = d.get("photo_file_id")
+    if not file_id:
+        await message.answer("Фото не найдено. Нажми «🖼 Видео по фото» и пришли фото заново.")
+        return
+    s = get_settings(ADMIN_ID)
+    auto = _is_auto(text)
+    topic = "AUTO" if auto else text
+    tid = enqueue(ADMIN_ID, "photo_video", {"file_id": file_id, "topic": topic, "auto": auto, "settings": s})
+    await message.answer(f"🖼 Задача #{tid}: видео по фото.")
+
+
+@router.message(F.text == "🎵 Видео под трек")
+async def ask_track_video(message: Message, state: FSMContext):
+    if message.from_user.id != ADMIN_ID:
+        return
+    await state.set_state(States.track_wait)
+    await message.answer("Пришли аудиофайл или ссылку на трек:")
+
+
+@router.message(States.track_wait, F.audio | F.document | F.text)
+async def track_received(message: Message, state: FSMContext):
+    await state.clear()
+    s = get_settings(ADMIN_ID)
+    audio_url = ""
+    if message.audio:
+        r = httpx.get(
+            f"https://api.telegram.org/bot{BOT_TOKEN}/getFile",
+            params={"file_id": message.audio.file_id},
+            timeout=30,
+        )
+        path = r.json()["result"]["file_path"]
+        data = httpx.get(f"https://api.telegram.org/file/bot{BOT_TOKEN}/{path}", timeout=120).content
+        audio_url = upload_file_to_storage(f"tracks/{message.audio.file_id}.mp3", data, "audio/mpeg")
+    elif message.text:
+        audio_url = message.text.strip()
+    if not audio_url:
+        await message.answer("Не понял трек. Пришли аудио или ссылку.")
+        return
+    tid = enqueue(ADMIN_ID, "track_video", {"audio_url": audio_url, "settings": s})
+    await message.answer(f"🎵 Задача #{tid}: видео под трек.")
+
+
+@router.message(F.text == "🎭 Мои модели")
+async def models_menu(message: Message, state: FSMContext):
+    if message.from_user.id != ADMIN_ID:
+        return
+    await message.answer("🎭 Мои модели: скоро. Пока референс в «Настройки → Мультики».")
+
+
+@router.message(F.text == "🎞️ Сериал/Фильм")
+async def series_menu(message: Message, state: FSMContext):
+    if message.from_user.id != ADMIN_ID:
+        return
+    s = get_settings(ADMIN_ID)
+    tid = enqueue(ADMIN_ID, "series", {"auto": True, "settings": s})
+    await message.answer(f"🎞️ Задача #{tid}: сериал/фильм.")
+
+
+@router.message(F.text == "🎤 ИИ-Артист")
+async def artist_start(message: Message, state: FSMContext):
+    if message.from_user.id != ADMIN_ID:
+        return
+    artists = list_artists(ADMIN_ID)
+    txt = "🎤 Твои ИИ-артисты:\n"
+    if artists:
+        for a in artists[:10]:
+            txt += f"• #{a['id']} {a['name']} — голос: {a['voice']}, стиль: {a['style']}\n"
+    else:
+        txt += "Пока никого нет.\n"
+    txt += "\nНапиши имя нового артиста:"
+    await state.set_state(States.artist_name)
+    await message.answer(txt)
+
+
+@router.message(States.artist_name)
+async def artist_name_set(message: Message, state: FSMContext):
+    name = (message.text or "").strip()
+    if _is_menu_text(name):
+        await state.clear()
+        await message.answer("🚀 Выбери действие:", reply_markup=main_menu())
+        return
+    await state.update_data(artist_name=name)
+    await state.set_state(States.artist_voice)
+    await message.answer(f"Имя: {name}. Выбери голос:", reply_markup=voice_choice_kb("artist_voice"))
+
+
+@router.callback_query(F.data.startswith("artist_voice:"))
+async def artist_voice_set(call: CallbackQuery, state: FSMContext):
+    voice = call.data.split(":")[1]
+    await state.update_data(artist_voice=voice)
+    await state.set_state(States.artist_style)
+    await call.message.answer("Напиши стиль/жанр артиста (поп, рок, шансон, рэп):")
+    await call.answer()
+
+
+@router.message(States.artist_style)
+async def artist_style_set(message: Message, state: FSMContext):
+    style = (message.text or "").strip()
+    if _is_menu_text(style):
+        await state.clear()
+        await message.answer("🚀 Выбери действие:", reply_markup=main_menu())
+        return
+    d = await state.get_data()
+    await state.clear()
+    artist = add_artist(ADMIN_ID, d["artist_name"], d["artist_voice"], style)
+    await message.answer(
+        f"✅ Артист создан: #{artist['id']} {artist['name']} (голос {artist['voice']}, стиль {artist['style']})",
+        reply_markup=main_menu()
+    )
+
+
+@router.message(F.text == "🎼 Создать песню")
+async def song_start(message: Message, state: FSMContext):
+    if message.from_user.id != ADMIN_ID:
+        return
+    s = get_settings(ADMIN_ID)
+    await state.set_state(States.song_topic)
+    await message.answer(
+        "🎼 Напиши тему песни или текст. Или нажми «Придумай сам».\n"
+        f"Настройки: {s.get('song_genre')}, {s.get('song_mood')}, BPM {s.get('song_bpm')}, "
+        f"вокал {s.get('song_vocal_type')}, длительность {format_duration(int(s.get('song_duration_sec') or 60))}.",
+        reply_markup=auto_inline_kb("song")
+    )
+
+
+@router.message(States.song_topic)
+async def song_create(message: Message, state: FSMContext):
+    text = (message.text or "").strip()
+    await state.clear()
+    if text in MENU_TEXTS:
+        await message.answer("🚀 Выбери действие:", reply_markup=main_menu())
+        return
+    s = get_settings(ADMIN_ID)
+    auto = _is_auto(text)
+    prompt = "AUTO" if auto else text
+    task_id = enqueue(ADMIN_ID, "song", {"prompt": prompt, "auto": auto, "settings": s})
+    await message.answer(f"🎼 Задача #{task_id} в очереди. Пришлю песню и обложку.")
+
+
+@router.message(F.text == "🎵 Клип под песню")
+async def mv_start(message: Message, state: FSMContext):
+    if message.from_user.id != ADMIN_ID:
+        return
+    tracks = list_tracks(ADMIN_ID, 5)
+    if not tracks:
+        await message.answer("Пока нет готовых песен. Сначала нажми «🎼 Создать песню».")
+        return
+    txt = "🎵 Последние песни:\n"
+    for t in tracks:
+        txt += f"• #{t['id']} {t['title']} ({t.get('vocal_type')})\n"
+    txt += "\nНапиши id песни:"
+    await state.set_state(States.mv_track)
+    await message.answer(txt)
+
+
+@router.message(States.mv_track)
+async def mv_create(message: Message, state: FSMContext):
+    text = (message.text or "").strip()
+    await state.clear()
+    if _is_menu_text(text) or not text.isdigit():
+        await message.answer("Нужно числовое id.")
+        return
+    track_id = int(text)
+    s = get_settings(ADMIN_ID)
+    task_id = enqueue(ADMIN_ID, "music_video", {"track_id": track_id, "settings": s})
+    await message.answer(f"🎵 Клип под песню #{track_id} в очереди (задача #{task_id}).")
+
+
+@router.message(F.text == "💿 Альбомы")
+async def albums_start(message: Message, state: FSMContext):
+    if message.from_user.id != ADMIN_ID:
+        return
+    albums = list_albums(ADMIN_ID)
+    txt = "💿 Твои альбомы:\n"
+    if albums:
+        for a in albums[:10]:
+            txt += f"• #{a['id']} {a['title']}\n"
+    else:
+        txt += "Пока нет альбомов.\n"
+    txt += "\nНапиши название нового альбома:"
+    await state.set_state(States.album_title)
+    await message.answer(txt)
+
+
+@router.message(States.album_title)
+async def album_create(message: Message, state: FSMContext):
+    title = (message.text or "").strip()
+    await state.clear()
+    if _is_menu_text(title):
+        await message.answer("🚀 Выбери действие:", reply_markup=main_menu())
+        return
+    album = add_album(ADMIN_ID, title)
+    await message.answer(f"✅ Альбом создан: #{album['id']} «{album['title']}»", reply_markup=main_menu())
+
+
+@router.message(F.text == "🧑‍💻 Блогеры")
+async def bloggers_menu(message: Message, state: FSMContext):
+    await state.clear()
+    if message.from_user.id != ADMIN_ID:
+        return
+    bloggers = list_bloggers(ADMIN_ID)
+    txt = "🧑‍💻 Твои блогеры:\n"
+    if bloggers:
+        for b in bloggers[:8]:
+            txt += f"• #{b['id']} {b['name']} — {b.get('niche')}, голос {b.get('voice')}\n"
+    else:
+        txt += "Пока никого нет.\n"
+    await message.answer(txt + "\nВыбери действия:", reply_markup=blogger_menu_kb(bloggers))
+
+
+@router.callback_query(F.data == "blogger:list")
+async def bloggers_list_cb(call: CallbackQuery):
+    bloggers = list_bloggers(ADMIN_ID)
+    await call.message.answer("🧑‍💻 Блогеры:", reply_markup=blogger_menu_kb(bloggers))
+    await call.answer()
+
+
+@router.callback_query(F.data == "blogger:new")
+async def blogger_new(call: CallbackQuery, state: FSMContext):
+    await state.set_state(States.blogger_name)
+    await call.message.answer("Введи имя блогера:")
+    await call.answer()
+
+
+@router.message(States.blogger_name)
+async def blogger_name_set(message: Message, state: FSMContext):
+    name = (message.text or "").strip()
+    if _is_menu_text(name):
+        await state.clear()
+        await message.answer("Отменено.", reply_markup=main_menu())
+        return
+    await state.update_data(blogger_name=name)
+    await state.set_state(States.blogger_niche)
+    await message.answer(f"Имя: {name}. Напиши нишу:")
+
+
+@router.message(States.blogger_niche)
+async def blogger_niche_set(message: Message, state: FSMContext):
+    niche = (message.text or "").strip()
+    if _is_menu_text(niche):
+        await state.clear()
+        await message.answer("Отменено.", reply_markup=main_menu())
+        return
+    await state.update_data(blogger_niche=niche)
+    await state.set_state(States.blogger_char)
+    await message.answer(f"Ниша: {niche}. Опиши характер:")
+
+
+@router.message(States.blogger_char)
+async def blogger_char_set(message: Message, state: FSMContext):
+    char = (message.text or "").strip()
+    if _is_menu_text(char):
+        await state.clear()
+        await message.answer("Отменено.", reply_markup=main_menu())
+        return
+    await state.update_data(blogger_char=char)
+    await state.set_state(None)
+    await message.answer(
+        f"Характер: {char}. Выбери голос блогера:",
+        reply_markup=voice_choice_kb("blogger_voice")
+    )
+
+
+@router.callback_query(F.data.startswith("blogger_voice:"))
+async def blogger_voice_set(call: CallbackQuery, state: FSMContext):
+    voice = call.data.split(":")[1]
+    d = await state.get_data()
+    await state.clear()
+    if not d.get("blogger_name"):
+        await call.answer("Сначала создай блогера", show_alert=True)
+        return
+    b = add_blogger(ADMIN_ID, d["blogger_name"], d.get("blogger_niche", ""), d.get("blogger_char", ""), voice)
+    await call.message.answer(
+        f"✅ Блогер создан: #{b['id']} {b['name']} ({b['niche']}, {b['character']}, голос {b['voice']})",
+        reply_markup=blogger_actions_kb(b["id"])
+    )
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("blogger:use:"))
+async def blogger_use(call: CallbackQuery):
+    bid = int(call.data.split(":")[2])
+    b = get_blogger(bid)
+    if not b:
+        await call.answer("Не найден", show_alert=True)
+        return
+    s = get_settings(ADMIN_ID)
+    s["active_blogger_id"] = bid
+    save_settings(ADMIN_ID, s)
+    await call.message.answer(
+        f"🧑‍💻 Активный блогер: {b['name']} ({b['niche']})",
+        reply_markup=blogger_actions_kb(bid)
+    )
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("blogger:del:"))
+async def blogger_del(call: CallbackQuery):
+    bid = int(call.data.split(":")[2])
+    from bot.config import SUPABASE_URL, SUPABASE_KEY
+    httpx.delete(
+        f"{SUPABASE_URL}/rest/v1/bloggers?id=eq.{bid}",
+        headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"},
+        timeout=15
+    )
+    await call.answer("Удалён")
+    bloggers = list_bloggers(ADMIN_ID)
+    await call.message.answer("🧑‍💻 Блогеры:", reply_markup=blogger_menu_kb(bloggers))
+
+
+@router.callback_query(F.data.startswith("blogger:post:"))
+async def blogger_post(call: CallbackQuery, state: FSMContext):
+    bid = int(call.data.split(":")[2])
+    b = get_blogger(bid)
+    if not b:
+        await call.answer("Не найден", show_alert=True)
+        return
+    await state.set_state(States.blogger_topic)
+    await state.update_data(blogger_id=bid)
+    await call.message.answer(
+        f"🧑‍💻 Пишем пост от {b['name']} ({b['niche']}).\nНапиши тему (или «придумай сам»)."
+    )
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("blogger:auto:"))
+async def blogger_auto(call: CallbackQuery):
+    bid = int(call.data.split(":")[2])
+    b = get_blogger(bid)
+    if not b:
+        await call.answer("Не найден", show_alert=True)
+        return
+    s = get_settings(ADMIN_ID)
+    task_id = enqueue(ADMIN_ID, "blogger_post", {"blogger": b, "auto": True, "settings": s})
+    await call.message.answer(f"🤖 Задача #{task_id}: {b['name']} сам придумает тему и сделает ролик.")
+    await call.answer()
+
+
+@router.message(States.blogger_topic)
+async def blogger_topic_create(message: Message, state: FSMContext):
+    text = (message.text or "").strip()
+    d = await state.get_data()
+    await state.clear()
+    if _is_menu_text(text):
+        await message.answer("Отменено.", reply_markup=main_menu())
+        return
+    bid = int(d.get("blogger_id") or 0)
+    b = get_blogger(bid)
+    if not b:
+        await message.answer("Блогер не найден.")
+        return
+    s = get_settings(ADMIN_ID)
+    auto = _is_auto(text)
+    topic = "AUTO" if auto else text
+    task_id = enqueue(ADMIN_ID, "blogger_post", {"blogger": b, "topic": topic, "auto": auto, "settings": s})
+    await message.answer(f"🎬 Задача #{task_id}: {b['name']} готовит пост.")
+
+
+@router.message(F.text == "🎥 ИИ-Стримеры")
+async def streamers_menu(message: Message, state: FSMContext):
+    await state.clear()
+    if message.from_user.id != ADMIN_ID:
+        return
+    streamers = list_streamers(ADMIN_ID)
+    txt = "🎥 Твои ИИ-стримеры:\n"
+    if streamers:
+        for st in streamers[:8]:
+            txt += f"• #{st['id']} {st['name']} — {st.get('style')}, эпизодов: {st.get('episodes')}\n"
+    else:
+        txt += "Пока никого нет.\n"
+    await message.answer(txt + "\nВыбери действия:", reply_markup=streamer_menu_kb(streamers))
+
+
+@router.callback_query(F.data == "streamer:list")
+async def streamers_list_cb(call: CallbackQuery):
+    streamers = list_streamers(ADMIN_ID)
+    await call.message.answer("🎥 ИИ-Стримеры:", reply_markup=streamer_menu_kb(streamers))
+    await call.answer()
+
+
+@router.callback_query(F.data == "streamer:new")
+async def streamer_new(call: CallbackQuery, state: FSMContext):
+    await state.set_state(States.streamer_name)
+    await call.message.answer("Введи имя стримера:")
+    await call.answer()
+
+
+@router.message(States.streamer_name)
+async def streamer_name_set(message: Message, state: FSMContext):
+    name = (message.text or "").strip()
+    if _is_menu_text(name):
+        await state.clear()
+        await message.answer("Отменено.", reply_markup=main_menu())
+        return
+    await state.update_data(streamer_name=name)
+    await state.set_state(States.streamer_style)
+    await message.answer(f"Имя: {name}. Напиши стиль:")
+
+
+@router.message(States.streamer_style)
+async def streamer_style_set(message: Message, state: FSMContext):
+    style = (message.text or "").strip()
+    if _is_menu_text(style):
+        await state.clear()
+        await message.answer("Отменено.", reply_markup=main_menu())
+        return
+    await state.update_data(streamer_style=style)
+    await state.set_state(States.streamer_topics)
+    await message.answer(f"Стиль: {style}. Напиши темы/категории:")
+
+
+@router.message(States.streamer_topics)
+async def streamer_topics_set(message: Message, state: FSMContext):
+    topics = (message.text or "").strip()
+    if _is_menu_text(topics):
+        await state.clear()
+        await message.answer("Отменено.", reply_markup=main_menu())
+        return
+    await state.update_data(streamer_topics=topics)
+    await state.set_state(None)
+    await message.answer(f"Темы: {topics}. Выбери голос стримера:", reply_markup=voice_choice_kb("streamer_voice"))
+
+
+@router.callback_query(F.data.startswith("streamer_voice:"))
+async def streamer_voice_set(call: CallbackQuery, state: FSMContext):
+    voice = call.data.split(":")[1]
+    d = await state.get_data()
+    await state.clear()
+    if not d.get("streamer_name"):
+        await call.answer("Сначала создай стримера", show_alert=True)
+        return
+    st = add_streamer(ADMIN_ID, d["streamer_name"], d.get("streamer_style", ""), d.get("streamer_topics", ""), voice)
+    await call.message.answer(
+        f"✅ Стример создан: #{st['id']} {st['name']} ({st['style']}, голос {st['voice']})",
+        reply_markup=streamer_actions_kb(st["id"])
+    )
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("streamer:use:"))
+async def streamer_use(call: CallbackQuery):
+    sid = int(call.data.split(":")[2])
+    st = get_streamer(sid)
+    if not st:
+        await call.answer("Не найден", show_alert=True)
+        return
+    s = get_settings(ADMIN_ID)
+    s["active_streamer_id"] = sid
+    save_settings(ADMIN_ID, s)
+    await call.message.answer(f"🎥 Активный стример: {st['name']}", reply_markup=streamer_actions_kb(sid))
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("streamer:del:"))
+async def streamer_del(call: CallbackQuery):
+    sid = int(call.data.split(":")[2])
+    from bot.config import SUPABASE_URL, SUPABASE_KEY
+    httpx.delete(
+        f"{SUPABASE_URL}/rest/v1/streamers?id=eq.{sid}",
+        headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"},
+        timeout=15
+    )
+    await call.answer("Удалён")
+    streamers = list_streamers(ADMIN_ID)
+    await call.message.answer("🎥 ИИ-Стримеры:", reply_markup=streamer_menu_kb(streamers))
+
+
+@router.callback_query(F.data.startswith("streamer:episode:"))
+async def streamer_episode(call: CallbackQuery):
+    sid = int(call.data.split(":")[2])
+    st = get_streamer(sid)
+    if not st:
+        await call.answer("Не найден", show_alert=True)
+        return
+    s = get_settings(ADMIN_ID)
+    task_id = enqueue(ADMIN_ID, "streamer_episode", {"streamer": st, "kind": "talk", "settings": s})
+    await call.message.answer(f"🎥 Задача #{task_id}: эпизод стрима от {st['name']}.")
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("streamer:music:"))
+async def streamer_music(call: CallbackQuery):
+    sid = int(call.data.split(":")[2])
+    st = get_streamer(sid)
+    if not st:
+        await call.answer("Не найден", show_alert=True)
+        return
+    s = get_settings(ADMIN_ID)
+    task_id = enqueue(ADMIN_ID, "streamer_episode", {"streamer": st, "kind": "music", "settings": s})
+    await call.message.answer(f"🎵 Задача #{task_id}: музыкальный стрим от {st['name']}.")
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("pub:"))
+async def pub_choice(call: CallbackQuery):
+    _, target, asset_type, asset_id_s = call.data.split(":")
+    asset_id = int(asset_id_s)
+    task_id = enqueue(ADMIN_ID, "publish_job", {
+        "asset_type": asset_type,
+        "asset_id": asset_id,
+        "target": target,
+    })
+    await call.message.answer(f"📤 Публикация #{task_id} принята (цель: {target}).")
+    await call.answer()
+
+
+@router.message(F.text == "📋 Мои задачи")
+async def show_tasks(message: Message, state: FSMContext):
+    await state.clear()
+    if message.from_user.id != ADMIN_ID:
+        return
+    tasks = list_tasks(ADMIN_ID)
+    if not tasks:
+        await message.answer("Задач пока нет.")
+        return
+    emoji = {"queued": "⏳", "processing": "⚙️", "done": "✅", "error": "❌", "cancelled": "🚫"}
+    lines = []
+    kb = []
+    for t in tasks:
+        prog = f" · {t.get('progress')}" if t.get("progress") else ""
+        lines.append(f"{emoji.get(t['status'], '❔')} #{t['id']} · {t['type']} · {t['status']}{prog}")
+        if t["status"] == "queued":
+            kb.append([InlineKeyboardButton(text=f"⚡ Ускорить #{t['id']}", callback_data=f"task:boost:{t['id']}")])
+        if t["status"] in ("queued", "processing"):
+            kb.append([InlineKeyboardButton(text=f"🚫 Отменить #{t['id']}", callback_data=f"task:cancel:{t['id']}")])
+    await message.answer(
+        "📋 Последние задачи:\n" + "\n".join(lines),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=kb) if kb else None
+    )
+
+
+@router.callback_query(F.data.startswith("task:cancel:"))
+async def task_cancel(call: CallbackQuery):
+    tid = int(call.data.split(":")[2])
+    cancel_task(tid)
+    await call.answer("Отменена")
+    await call.message.answer(f"🚫 Задача #{tid} отменена.")
+
+
+@router.callback_query(F.data.startswith("task:boost:"))
+async def task_boost(call: CallbackQuery):
+    tid = int(call.data.split(":")[2])
+    boost_task(tid)
+    await call.answer("Ускорена")
+    await call.message.answer(f"⚡ Задача #{tid} поднята в очереди.")
+
+
+@router.message(F.text == "ℹ️ Инфо")
+async def info(message: Message, state: FSMContext):
+    await state.clear()
+    if message.from_user.id != ADMIN_ID:
+        return
+    await message.answer(
+        "ℹ️ **AI-видеофабрика**\n\n"
+        "🎬 Создать клип — тема или «Придумай сам». Длительность: 10/30/45 сек, 1/5/10 мин, своё значение.\n"
+        "🧸 Мультик — идея или авто; стиль/референс в настройках мультиков.\n"
+        "🎼 Создать песню — тема или авто; жанр, BPM, вокал, длительность — в настройках песен.\n"
+        "🎤 ИИ-Артист — имя, голос, стиль.\n"
+        "💿 Альбомы — создать альбом для группировки треков.\n"
+        "🎵 Клип под песню — id песни → клип.\n"
+        "🧑‍💻 Блогеры — создать блогера и генерировать посты/ролики от его лица.\n"
+        "🎥 ИИ-Стримеры — создать стримера и запускать эпизоды/музыкальные стримы.\n"
+        "🖼 Видео по фото — пришли фото и тему → видео.\n"
+        "🎵 Видео под трек — пришли аудио/ссылку → видео.\n"
+        "🎭 Мои модели / 🎞️ Сериал-Фильм — скоро.\n"
+        "⚙️ Настройки — видео, голос, песни, мультики, реклама, персона, облако, автопостинг.\n"
+        "📋 Мои задачи — статус, ускорение, отмена."
+    )
