@@ -198,3 +198,32 @@ def upload_file_to_storage(path: str, data: bytes, content_type: str = "applicat
     r = httpx.post(url, headers=headers, content=data, timeout=120)
     r.raise_for_status()
     return f"{SUPABASE_URL}/storage/v1/object/public/bot-media/{path}"
+    def add_export(user_id: int, asset_type: str, asset_id: int | None, filename: str,
+               provider: str = "yandex") -> dict:
+    row = {
+        "user_id": user_id,
+        "asset_type": asset_type,
+        "asset_id": asset_id,
+        "filename": filename,
+        "provider": provider,
+        "status": "queued",
+    }
+    r = httpx.post(f"{SUPABASE_URL}/rest/v1/exports", headers=_h(), json=row, timeout=15)
+    r.raise_for_status()
+    return r.json()[0]
+
+
+def finish_export(export_id: int, status: str, public_url: str = "", error: str = ""):
+    body = {"status": status, "public_url": public_url, "error": error[:500]}
+    httpx.patch(
+        f"{SUPABASE_URL}/rest/v1/exports?id=eq.{export_id}",
+        headers=_h(), json=body, timeout=15
+    )
+
+
+def list_exports(user_id: int, limit: int = 5) -> list:
+    r = httpx.get(
+        f"{SUPABASE_URL}/rest/v1/exports?user_id=eq.{user_id}&order=id.desc&limit={limit}",
+        headers=_h(), timeout=15
+    )
+    return r.json() if r.status_code < 400 else []
