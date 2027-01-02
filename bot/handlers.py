@@ -1,7 +1,7 @@
 import re
 import time
 import httpx
-from datetime import datetime, timezone
+from datetime import datetime
 from aiogram import Router, F
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
@@ -17,17 +17,13 @@ from bot.keyboards import (
     voice_choice_kb, cloud_settings_kb, test_kb, series_duration_kb,
     VOICES, CARTOON_STYLES, DURATIONS, SONG_DURATIONS,
     SONG_GENRES, SONG_MOODS, SONG_VOCALS, SONG_LANGS, SONG_STRUCTS,
-    RESOLUTIONS, ASPECTS, CAMERAS, EMOTIONS,
-    BLOGGER_NICHES, BLOGGER_CHARS, STREAMER_STYLES,
-    format_duration,
+    RESOLUTIONS, ASPECTS, CAMERAS, EMOTIONS, format_duration,
 )
 from bot.storage import (
     get_settings, save_settings, enqueue, list_tasks,
     list_artists, add_artist, list_albums, add_album, list_tracks,
-    cancel_task, boost_task,
-    list_bloggers, add_blogger, get_blogger,
-    list_streamers, add_streamer, get_streamer,
-    add_export, list_exports, upload_file_to_storage,
+    cancel_task, boost_task, list_bloggers, add_blogger, get_blogger,
+    list_streamers, add_streamer, get_streamer, upload_file_to_storage,
 )
 
 router = Router()
@@ -173,22 +169,16 @@ async def open_test(message: Message, state: FSMContext):
 async def test_action(call: CallbackQuery):
     what = call.data.split(":")[1]
     s = get_settings(ADMIN_ID)
-
     if what in ("video", "all"):
         ts = dict(s)
-        ts.update({
-            "duration_sec": 10, "clips": 1, "subs": False, "hook": False,
-            "thumbnail": False, "unique": False, "ad": False,
-        })
+        ts.update({"duration_sec": 10, "clips": 1, "subs": False, "hook": False, "thumbnail": False, "unique": False, "ad": False})
         tid = enqueue(ADMIN_ID, "clip", {"topic": "Тестовый клип: космос", "auto": False, "settings": ts})
         await call.message.answer(f"🧪 Тест-видео #{tid}: ~10 секунд, ожидание ~15–25 сек.")
-
     if what in ("song", "all"):
         ts = dict(s)
         ts.update({"song_duration_sec": 10, "make_clip": False})
         tid = enqueue(ADMIN_ID, "song", {"prompt": "тестовая песня", "auto": False, "settings": ts})
         await call.message.answer(f"🧪 Тест-песня #{tid}: ~10 секунд, ожидание ~20–30 сек.")
-
     await call.answer()
 
 
@@ -216,13 +206,12 @@ async def save_settings_cb(call: CallbackQuery):
 async def soon_callback(call: CallbackQuery, state: FSMContext):
     what = call.data.split(":")[1]
     await state.clear()
-    s = get_settings(ADMIN_ID)
     if what == "photo":
         await call.message.answer("🖼 Видео по фото: нажми кнопку «🖼 Видео по фото» в главном меню.")
     elif what == "track":
         await call.message.answer("🎵 Видео под трек: нажми кнопку «🎵 Видео под трек» в главном меню.")
     elif what == "series":
-        await call.message.answer("🎞️ Нажми «🎞️ Сериал/Фильм» в главном меню — сначала спросим название, идею и длительность.")
+        await call.message.answer("🎞️ Нажми «🎞️ Сериал/Фильм» — сначала спросим название, идею и длительность.")
     elif what == "models":
         await call.message.answer("🎭 Мои модели: скоро. Пока референс в «Настройки → Мультики».")
     elif what == "cloud":
@@ -379,7 +368,6 @@ async def open_song_settings(call: CallbackQuery):
 async def song_cfg_action(call: CallbackQuery, state: FSMContext):
     key = call.data.split(":")[1]
     s = get_settings(ADMIN_ID)
-
     if key == "genre":
         s["song_genre"] = _cycle(s.get("song_genre"), SONG_GENRES)
     elif key == "mood":
@@ -411,7 +399,6 @@ async def song_cfg_action(call: CallbackQuery, state: FSMContext):
         return
     elif key == "makeclip":
         s["make_clip"] = not s.get("make_clip", False)
-
     save_settings(ADMIN_ID, s)
     await call.message.edit_reply_markup(reply_markup=song_settings_kb(s))
     await call.answer("Сохранено")
@@ -517,8 +504,7 @@ async def open_ad(call: CallbackQuery):
 
 @router.callback_query(F.data.startswith("ad:"))
 async def ad_action(call: CallbackQuery, state: FSMContext):
-    parts = call.data.split(":")
-    action = parts[1]
+    action = call.data.split(":")[1]
     s = get_settings(ADMIN_ID)
     if action == "toggle":
         s["ad"] = not s.get("ad", False)
@@ -701,12 +687,7 @@ async def create_clip(message: Message, state: FSMContext):
     dur = int(s.get("duration_sec") or 60)
     scenes = int(s.get("clips") or max(1, (dur + 9) // 10))
     est = max(15, scenes * 12)
-    await message.answer(
-        f"🎬 Задача #{task_id} в очереди.\n"
-        f"Тема: {'🤖 ИИ придумает сам' if auto else text}\n"
-        f"Длительность: {format_duration(dur)}\n"
-        f"⏳ Ориентировочно: ~{est} сек."
-    )
+    await message.answer(f"🎬 Задача #{task_id} в очереди.\nТема: {'🤖 ИИ придумает сам' if auto else text}\nДлительность: {format_duration(dur)}\n⏳ Ориентировочно: ~{est} сек.")
 
 
 @router.message(F.text == "🧸 Мультик")
@@ -728,10 +709,7 @@ async def create_cartoon(message: Message, state: FSMContext):
     auto = _is_auto(text)
     topic = "AUTO" if auto else text
     task_id = enqueue(ADMIN_ID, "cartoon", {"topic": topic, "auto": auto, "settings": s})
-    await message.answer(
-        f"🧸 Мультик в очереди (задача #{task_id}).\n"
-        f"Тема: {'🤖 ИИ придумает сам' if auto else text}\nСтиль: {s.get('cartoon_style')}."
-    )
+    await message.answer(f"🧸 Мультик в очереди (задача #{task_id}).\nТема: {'🤖 ИИ придумает сам' if auto else text}\nСтиль: {s.get('cartoon_style')}.")
 
 
 @router.message(F.text == "🖼 Видео по фото")
@@ -804,10 +782,7 @@ async def series_menu(message: Message, state: FSMContext):
     if message.from_user.id != ADMIN_ID:
         return
     await state.set_state(States.series_title)
-    await message.answer(
-        "🎞️ Сериал/Фильм.\n"
-        "Напиши название и идею (например: «Космические коты — коты исследуют галактику»):"
-    )
+    await message.answer("🎞️ Сериал/Фильм.\nНапиши название и идею (например: «Космические коты — коты исследуют галактику»):")
 
 
 @router.message(States.series_title)
@@ -834,10 +809,7 @@ async def series_dur_set(call: CallbackQuery, state: FSMContext):
     ts["duration_sec"] = seconds
     ts["clips"] = max(1, min(30, (seconds + 9) // 10))
     tid = enqueue(ADMIN_ID, "series", {"title": title, "duration_sec": seconds, "settings": ts})
-    await call.message.answer(
-        f"🎞️ Задача #{tid}: сериал/фильм «{title[:80]}».\n"
-        f"Длительность эпизода: {format_duration(seconds)}."
-    )
+    await call.message.answer(f"🎞️ Задача #{tid}: сериал/фильм «{title[:80]}».\nДлительность эпизода: {format_duration(seconds)}.")
     await call.answer()
 
 
@@ -888,10 +860,7 @@ async def artist_style_set(message: Message, state: FSMContext):
     d = await state.get_data()
     await state.clear()
     artist = add_artist(ADMIN_ID, d["artist_name"], d["artist_voice"], style)
-    await message.answer(
-        f"✅ Артист создан: #{artist['id']} {artist['name']} (голос {artist['voice']}, стиль {artist['style']})",
-        reply_markup=main_menu()
-    )
+    await message.answer(f"✅ Артист создан: #{artist['id']} {artist['name']} (голос {artist['voice']}, стиль {artist['style']})", reply_markup=main_menu())
 
 
 @router.message(F.text == "🎼 Создать песню")
@@ -1053,10 +1022,7 @@ async def blogger_voice_set(call: CallbackQuery, state: FSMContext):
         await call.answer("Сначала создай блогера", show_alert=True)
         return
     b = add_blogger(ADMIN_ID, d["blogger_name"], d.get("blogger_niche", ""), d.get("blogger_char", ""), voice)
-    await call.message.answer(
-        f"✅ Блогер создан: #{b['id']} {b['name']} ({b['niche']}, {b['character']}, голос {b['voice']})",
-        reply_markup=blogger_actions_kb(b["id"])
-    )
+    await call.message.answer(f"✅ Блогер создан: #{b['id']} {b['name']} ({b['niche']}, {b['character']}, голос {b['voice']})", reply_markup=blogger_actions_kb(b["id"]))
     await call.answer()
 
 
@@ -1204,10 +1170,7 @@ async def streamer_voice_set(call: CallbackQuery, state: FSMContext):
         await call.answer("Сначала создай стримера", show_alert=True)
         return
     st = add_streamer(ADMIN_ID, d["streamer_name"], d.get("streamer_style", ""), d.get("streamer_topics", ""), voice)
-    await call.message.answer(
-        f"✅ Стример создан: #{st['id']} {st['name']} ({st['style']}, голос {st['voice']})",
-        reply_markup=streamer_actions_kb(st["id"])
-    )
+    await call.message.answer(f"✅ Стример создан: #{st['id']} {st['name']} ({st['style']}, голос {st['voice']})", reply_markup=streamer_actions_kb(st["id"]))
     await call.answer()
 
 
@@ -1280,8 +1243,7 @@ async def show_tasks(message: Message, state: FSMContext):
         await message.answer("Задач пока нет.")
         return
     emoji = {"queued": "⏳", "processing": "⚙️", "done": "✅", "error": "❌", "cancelled": "🚫"}
-    lines = []
-    kb = []
+    lines, kb = [], []
     for t in tasks:
         prog = f" · {t.get('progress')}" if t.get("progress") else ""
         eta = _task_eta(t)
@@ -1290,10 +1252,7 @@ async def show_tasks(message: Message, state: FSMContext):
             kb.append([InlineKeyboardButton(text=f"⚡ Ускорить #{t['id']}", callback_data=f"task:boost:{t['id']}")])
         if t["status"] in ("queued", "processing"):
             kb.append([InlineKeyboardButton(text=f"🚫 Отменить #{t['id']}", callback_data=f"task:cancel:{t['id']}")])
-    await message.answer(
-        "📋 Последние задачи:\n" + "\n".join(lines),
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=kb) if kb else None
-    )
+    await message.answer("📋 Последние задачи:\n" + "\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=kb) if kb else None)
 
 
 @router.callback_query(F.data.startswith("task:cancel:"))
@@ -1323,7 +1282,7 @@ async def info(message: Message, state: FSMContext):
         "🧸 Мультик — идея или авто; стиль/референс в настройках мультиков.\n"
         "🎼 Создать песню — тема или авто; жанр, BPM, вокал, длительность — в настройках песен.\n"
         "🎤 ИИ-Артист — имя, голос, стиль.\n"
-        "💿 Альбомы — создать альбом для группировки треков.\n"
+        "💿 Альбомы — создать альбом.\n"
         "🎵 Клип под песню — кнопка активна, если есть песни; id песни → клип.\n"
         "🧑‍💻 Блогеры — создать блогера и генерировать посты/ролики.\n"
         "🎥 ИИ-Стримеры — создать стримера и запускать эпизоды/музыкальные стримы.\n"
@@ -1331,6 +1290,6 @@ async def info(message: Message, state: FSMContext):
         "🎵 Видео под трек — пришли аудио/ссылку → видео.\n"
         "🎞️ Сериал/Фильм — сначала спросит название, идею и длительность эпизода.\n"
         "⚙️ Настройки — видео, голос, песни, мультики, реклама, персона, облако, «💾 Сохранить настройки».\n"
-        "🧪 Тест — быстрое видео/песня 10 сек для проверки.\n"
+        "🧪 Тест — быстрое видео/песня 10 сек.\n"
         "📋 Мои задачи — статус, прогресс, остаток времени, ускорение/отмена."
     )
