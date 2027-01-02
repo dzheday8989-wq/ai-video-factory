@@ -29,18 +29,9 @@ RESOLUTIONS = ["480p", "720p", "1080p"]
 ASPECTS = ["9:16", "16:9", "1:1"]
 CAMERAS = ["Ken Burns", "Статично", "Панорама", "Зум"]
 EMOTIONS = ["нейтрально", "радостно", "грустно", "удивительно", "сердито"]
-BLOGGER_NICHES = [
-    "лайфхаки", "технологии", "игры", "новости", "юмор", "мотивация",
-    "финансы", "путешествия", "кулинария", "спорт", "наука", "кино",
-]
-BLOGGER_CHARS = [
-    "дружелюбный", "дерзкий", "энергичный", "спокойный", "загадочный",
-    "весёлый", "серьёзный", "ироничный", "экспертный", "уличный",
-]
-STREAMER_STYLES = [
-    "стрим-разговор", "реакция на видео", "обзор новостей", "игровой стрим",
-    "музыкальный стрим", "лайф-стрим", "викторина с чатом",
-]
+BLOGGER_NICHES = ["лайфхаки", "технологии", "игры", "новости", "юмор", "мотивация", "финансы", "путешествия", "кулинария", "спорт", "наука", "кино"]
+BLOGGER_CHARS = ["дружелюбный", "дерзкий", "энергичный", "спокойный", "загадочный", "весёлый", "серьёзный", "ироничный", "экспертный", "уличный"]
+STREAMER_STYLES = ["стрим-разговор", "реакция на видео", "обзор новостей", "игровой стрим", "музыкальный стрим", "лайф-стрим", "викторина с чатом"]
 
 
 def format_duration(sec: int) -> str:
@@ -142,9 +133,7 @@ def video_adv_kb(s: dict):
 
 def voice_kb(s: dict):
     cur = s.get("tts_voice", "dasha")
-    btns = [InlineKeyboardButton(
-        text=f"{'✅ ' if code == cur else ''}{label}", callback_data=f"voice:set:{code}"
-    ) for code, label in VOICES.items()]
+    btns = [InlineKeyboardButton(text=f"{'✅ ' if code == cur else ''}{label}", callback_data=f"voice:set:{code}") for code, label in VOICES.items()]
     rows = [btns[i:i+2] for i in range(0, len(btns), 2)]
     rows.append([
         InlineKeyboardButton(text=f"🎙️ Озвучка: {'ВКЛ' if s.get('tts', True) else 'ВЫКЛ'}", callback_data="voice:tts"),
@@ -170,10 +159,7 @@ def song_settings_kb(s: dict):
         [InlineKeyboardButton(text=f"🎻 Инструменты: {s.get('song_instruments') or 'авто'}", callback_data="songcfg:instr")],
         [InlineKeyboardButton(text=f"🎚 Guidance: {s.get('song_guidance', 7.5)}", callback_data="songcfg:guidance"),
          InlineKeyboardButton(text=f"🎲 Seed: {s.get('song_seed') or 'авто'}", callback_data="songcfg:seed")],
-        [InlineKeyboardButton(
-            text=f"🎬 Сразу делать клип: {'ВКЛ ✅' if make_clip else 'ВЫКЛ ❌'}",
-            callback_data="songcfg:makeclip"
-        )],
+        [InlineKeyboardButton(text=f"🎬 Сразу делать клип: {'ВКЛ ✅' if make_clip else 'ВЫКЛ ❌'}", callback_data="songcfg:makeclip")],
         [InlineKeyboardButton(text="💾 Сохранить настройки", callback_data="save:settings")],
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:settings")],
     ])
@@ -197,10 +183,7 @@ def ad_kb(s: dict):
         [InlineKeyboardButton(text=f"📢 Реклама: {'ВКЛ' if s.get('ad', False) else 'ВЫКЛ'}", callback_data="ad:toggle")],
         [InlineKeyboardButton(text="✏️ Текст рекламы", callback_data="ad:text"),
          InlineKeyboardButton(text="🖼 Фото-баннер", callback_data="ad:photo")],
-        [InlineKeyboardButton(
-            text=f"🎞 Видео-баннер ({'активен' if ad_type == 'video' else 'не активен'})",
-            callback_data="ad:video"
-        )],
+        [InlineKeyboardButton(text=f"🎞 Видео-баннер ({'активен' if ad_type == 'video' else 'не активен'})", callback_data="ad:video")],
         [InlineKeyboardButton(text=f"📍 Позиция: {s.get('ad_position', 'corner')}", callback_data="ad:pos"),
          InlineKeyboardButton(text=f"⏱ {s.get('ad_duration', 5)} сек", callback_data="ad:dur")],
         [InlineKeyboardButton(text=f"👁 Прозрачность: {s.get('ad_opacity', 100)}%", callback_data="ad:opacity"),
@@ -216,13 +199,9 @@ def ad_kb(s: dict):
 def persona_kb(s: dict):
     mood = s.get("bot_mood", "neutral")
     gender = s.get("bot_gender", "female")
-    mood_btns = [InlineKeyboardButton(
-        text=f"{'✅ ' if code == mood else ''}{label}", callback_data=f"persona:mood:{code}"
-    ) for code, label in MOODS.items()]
+    mood_btns = [InlineKeyboardButton(text=f"{'✅ ' if code == mood else ''}{label}", callback_data=f"persona:mood:{code}") for code, label in MOODS.items()]
     rows = [mood_btns[i:i+2] for i in range(0, len(mood_btns), 2)]
-    rows.append([InlineKeyboardButton(
-        text=f"{'✅ ' if code == gender else ''}{label}", callback_data=f"persona:gender:{code}"
-    ) for code, label in GENDERS.items()])
+    rows.append([InlineKeyboardButton(text=f"{'✅ ' if code == gender else ''}{label}", callback_data=f"persona:gender:{code}") for code, label in GENDERS.items()])
     rows.append([InlineKeyboardButton(text="🧪 Проверить стиль", callback_data="persona:test")])
     rows.append([InlineKeyboardButton(text="💾 Сохранить настройки", callback_data="save:settings")])
     rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:settings")])
@@ -231,14 +210,8 @@ def persona_kb(s: dict):
 
 def cloud_settings_kb(s: dict):
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(
-            text=f"☁️ Авто-сохранение: {'ВКЛ' if s.get('cloud_auto', False) else 'ВЫКЛ'}",
-            callback_data="cloud:auto"
-        )],
-        [InlineKeyboardButton(
-            text=f"📍 Провайдер: {s.get('cloud_provider', 'yandex')}",
-            callback_data="cloud:provider"
-        )],
+        [InlineKeyboardButton(text=f"☁️ Авто-сохранение: {'ВКЛ' if s.get('cloud_auto', False) else 'ВЫКЛ'}", callback_data="cloud:auto")],
+        [InlineKeyboardButton(text=f"📍 Провайдер: {s.get('cloud_provider', 'yandex')}", callback_data="cloud:provider")],
         [InlineKeyboardButton(text="💾 Сохранить настройки", callback_data="save:settings")],
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:settings")],
     ])
@@ -255,9 +228,7 @@ def publish_choice_kb(asset_type: str, asset_id: int):
 
 
 def cartoon_style_kb():
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=st, callback_data=f"cartoon:style:{st}")] for st in CARTOON_STYLES
-    ])
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=st, callback_data=f"cartoon:style:{st}")] for st in CARTOON_STYLES])
 
 
 def soon_kb():
@@ -273,8 +244,7 @@ def soon_kb():
 
 
 def voice_choice_kb(prefix: str):
-    rows = []
-    cur = []
+    rows, cur = [], []
     for code, label in VOICES.items():
         cur.append(InlineKeyboardButton(text=label, callback_data=f"{prefix}:{code}"))
         if len(cur) == 2:
@@ -288,10 +258,7 @@ def voice_choice_kb(prefix: str):
 def blogger_menu_kb(bloggers: list[dict]):
     rows = [[InlineKeyboardButton(text="➕ Создать блогера", callback_data="blogger:new")]]
     for b in bloggers[:8]:
-        rows.append([
-            InlineKeyboardButton(text=f"🧑‍💻 {b['name']}", callback_data=f"blogger:use:{b['id']}"),
-            InlineKeyboardButton(text="🗑", callback_data=f"blogger:del:{b['id']}"),
-        ])
+        rows.append([InlineKeyboardButton(text=f"🧑‍💻 {b['name']}", callback_data=f"blogger:use:{b['id']}"), InlineKeyboardButton(text="🗑", callback_data=f"blogger:del:{b['id']}")])
     rows.append([InlineKeyboardButton(text="⬅️ В меню", callback_data="menu:main")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -307,10 +274,7 @@ def blogger_actions_kb(blogger_id: int):
 def streamer_menu_kb(streamers: list[dict]):
     rows = [[InlineKeyboardButton(text="➕ Создать стримера", callback_data="streamer:new")]]
     for s in streamers[:8]:
-        rows.append([
-            InlineKeyboardButton(text=f"🎥 {s['name']}", callback_data=f"streamer:use:{s['id']}"),
-            InlineKeyboardButton(text="🗑", callback_data=f"streamer:del:{s['id']}"),
-        ])
+        rows.append([InlineKeyboardButton(text=f"🎥 {s['name']}", callback_data=f"streamer:use:{s['id']}"), InlineKeyboardButton(text="🗑", callback_data=f"streamer:del:{s['id']}")])
     rows.append([InlineKeyboardButton(text="⬅️ В меню", callback_data="menu:main")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
