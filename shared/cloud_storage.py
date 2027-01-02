@@ -28,7 +28,6 @@ def yandex_ensure_folder(path: str):
 def yandex_upload_bytes(data: bytes, remote_path: str, publish: bool = True) -> dict:
     folder = remote_path.rsplit("/", 1)[0] if "/" in remote_path else ""
     yandex_ensure_folder(folder)
-
     r = httpx.get(
         f"{YANDEX_API}/resources/upload",
         headers=_yh(),
@@ -36,10 +35,7 @@ def yandex_upload_bytes(data: bytes, remote_path: str, publish: bool = True) -> 
         timeout=20,
     )
     r.raise_for_status()
-    href = r.json()["href"]
-
-    httpx.put(href, content=data, timeout=180)
-
+    httpx.put(r.json()["href"], content=data, timeout=180)
     public_url = ""
     if publish:
         p = httpx.put(
@@ -56,17 +52,14 @@ def yandex_upload_bytes(data: bytes, remote_path: str, publish: bool = True) -> 
                 timeout=15,
             ).json()
             public_url = meta.get("public_url", "")
-
     return {"path": remote_path, "public_url": public_url}
 
 
 def save_video_to_yandex(data: bytes, filename: str) -> dict:
     month = time.strftime("%Y-%m")
-    remote = f"AI_Factory/{month}/videos/{filename}"
-    return yandex_upload_bytes(data, remote)
+    return yandex_upload_bytes(data, f"AI_Factory/{month}/videos/{filename}")
 
 
 def save_track_to_yandex(data: bytes, filename: str) -> dict:
     month = time.strftime("%Y-%m")
-    remote = f"AI_Factory/{month}/songs/{filename}"
-    return yandex_upload_bytes(data, remote)
+    return yandex_upload_bytes(data, f"AI_Factory/{month}/songs/{filename}")
