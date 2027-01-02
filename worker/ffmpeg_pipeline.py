@@ -290,8 +290,17 @@ def _add_ad(in_path: str, out_path: str, tmpdir: str, settings: dict, total_dur:
     ad_position = settings.get("ad_position", "corner")
     ad_dur = int(settings.get("ad_duration", 5) or 5)
     ad_opacity = int(settings.get("ad_opacity", 100) or 100) / 100.0
-    start = max(0.0, total_dur / 2 - ad_dur / 2)
-    end = min(total_dur, start + ad_dur)
+    ad_type = settings.get("ad_type", "photo")
+
+    if settings.get("ad_preroll", False):
+        start = 0.0
+        end = min(total_dur, float(ad_dur))
+    elif settings.get("ad_postroll", False):
+        end = total_dur
+        start = max(0.0, total_dur - ad_dur)
+    else:
+        start = max(0.0, total_dur / 2 - ad_dur / 2)
+        end = min(total_dur, start + ad_dur)
 
     pos_map = {
         "corner": "W-w-24:H-h-90",
@@ -303,7 +312,8 @@ def _add_ad(in_path: str, out_path: str, tmpdir: str, settings: dict, total_dur:
 
     ad_path = None
     if ad_file_id:
-        candidate = os.path.join(tmpdir, "ad_banner.png")
+        ext = "mp4" if ad_type == "video" else "png"
+        candidate = os.path.join(tmpdir, f"ad_banner.{ext}")
         if _download_tg_file(ad_file_id, candidate):
             ad_path = candidate
 
@@ -320,7 +330,22 @@ def _add_ad(in_path: str, out_path: str, tmpdir: str, settings: dict, total_dur:
         return
 
     try:
-        if ad_path:
+        if ad_path and ad_type == "video":
+            cmd = [
+                "ffmpeg", "-y",
+                "-i", in_path,
+                "-stream_loop", "-1", "-i", ad_path,
+                "-filter_complex",
+                f"[1:v]scale=300:-1,format=rgba,colorchannelmixer=aa={ad_opacity}[ad];"
+                f"[0:v][ad]overlay={xy}:enable='between(t,{start:.2f},{end:.2f})':shortest=1[v0]"
+                + (f";[v0]{','.join(vf_extra)}[v]" if vf_extra else ""),
+                "-map", "[v]" if vf_extra else "[v0]", "-map", "0:a",
+                "-t", f"{total_dur:.3f}",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
+                "-c:a", "copy", out_path
+            ]
+            subprocess.run(cmd, check=True)
+        elif ad_path:
             cmd = [
                 "ffmpeg", "-y",
                 "-i", in_path,
