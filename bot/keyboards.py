@@ -86,6 +86,7 @@ def settings_menu_kb():
         [InlineKeyboardButton(text="🧠 Персона", callback_data="set:persona"),
          InlineKeyboardButton(text="🚀 Автопостинг (скоро)", callback_data="set:autopost")],
         [InlineKeyboardButton(text="🏠 В меню", callback_data="menu:main")],
+        [InlineKeyboardButton(text="☁️ Облако", callback_data="set:cloud")],
     ])
 
 
