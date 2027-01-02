@@ -35,8 +35,17 @@ def save_settings(user_id: int, s: dict):
 LANE_BY_TYPE = {
     "clip": "video",
     "cartoon": "video",
-    "song": "audio",
+    "blogger_post": "video",
+    "streamer_episode": "video",
+    "photo_video": "video",
+    "track_video": "video",
     "music_video": "video",
+    "series": "video",
+    "film": "video",
+    "song": "audio",
+    "tts_only": "audio",
+    "model_portrait": "image",
+    "export_cloud": "text",
     "publish_job": "text",
 }
 
@@ -62,6 +71,20 @@ def list_tasks(user_id: int, limit: int = 12) -> list:
         headers=_h(), timeout=15
     )
     return r.json() if r.status_code < 400 else []
+
+
+def cancel_task(task_id: int):
+    httpx.patch(
+        f"{SUPABASE_URL}/rest/v1/tasks?id=eq.{task_id}",
+        headers=_h(), json={"status": "cancelled"}, timeout=15
+    )
+
+
+def boost_task(task_id: int):
+    httpx.patch(
+        f"{SUPABASE_URL}/rest/v1/tasks?id=eq.{task_id}",
+        headers=_h(), json={"priority": 1}, timeout=15
+    )
 
 
 def list_artists(user_id: int) -> list:
@@ -98,3 +121,80 @@ def list_tracks(user_id: int, limit: int = 8) -> list:
         headers=_h(), timeout=15
     )
     return r.json() if r.status_code < 400 else []
+
+
+def list_bloggers(user_id: int) -> list:
+    r = httpx.get(
+        f"{SUPABASE_URL}/rest/v1/bloggers?user_id=eq.{user_id}&order=id.desc",
+        headers=_h(), timeout=15
+    )
+    return r.json() if r.status_code < 400 else []
+
+
+def add_blogger(user_id: int, name: str, niche: str, character: str, voice: str,
+                avatar_file_id: str = "", platform: str = "shorts") -> dict:
+    row = {
+        "user_id": user_id, "name": name, "niche": niche, "character": character,
+        "voice": voice, "avatar_file_id": avatar_file_id, "platform": platform,
+    }
+    r = httpx.post(f"{SUPABASE_URL}/rest/v1/bloggers", headers=_h(), json=row, timeout=15)
+    return r.json()[0]
+
+
+def get_blogger(blogger_id: int) -> dict | None:
+    r = httpx.get(
+        f"{SUPABASE_URL}/rest/v1/bloggers?id=eq.{blogger_id}&limit=1",
+        headers=_h(), timeout=15
+    )
+    data = r.json() if r.status_code < 400 else []
+    return data[0] if data else None
+
+
+def list_streamers(user_id: int) -> list:
+    r = httpx.get(
+        f"{SUPABASE_URL}/rest/v1/streamers?user_id=eq.{user_id}&order=id.desc",
+        headers=_h(), timeout=15
+    )
+    return r.json() if r.status_code < 400 else []
+
+
+def add_streamer(user_id: int, name: str, style: str, topics: str, voice: str,
+                 avatar_file_id: str = "") -> dict:
+    row = {
+        "user_id": user_id, "name": name, "style": style, "topics": topics,
+        "voice": voice, "avatar_file_id": avatar_file_id,
+    }
+    r = httpx.post(f"{SUPABASE_URL}/rest/v1/streamers", headers=_h(), json=row, timeout=15)
+    return r.json()[0]
+
+
+def get_streamer(streamer_id: int) -> dict | None:
+    r = httpx.get(
+        f"{SUPABASE_URL}/rest/v1/streamers?id=eq.{streamer_id}&limit=1",
+        headers=_h(), timeout=15
+    )
+    data = r.json() if r.status_code < 400 else []
+    return data[0] if data else None
+
+
+def bump_streamer_episode(streamer_id: int):
+    st = get_streamer(streamer_id)
+    if not st:
+        return
+    httpx.patch(
+        f"{SUPABASE_URL}/rest/v1/streamers?id=eq.{streamer_id}",
+        headers=_h(), json={"episodes": int(st.get("episodes") or 0) + 1}, timeout=15
+    )
+
+
+def upload_file_to_storage(path: str, data: bytes, content_type: str = "application/octet-stream") -> str:
+    url = f"{SUPABASE_URL}/storage/v1/object/bot-media/{path}"
+    headers = {
+        "apikey": SUPABASE_KEY,
+        "Authorization": f"Bearer {SUPABASE_KEY}",
+        "Content-Type": content_type,
+        "x-upsert": "true",
+    }
+    r = httpx.post(url, headers=headers, content=data, timeout=120)
+    r.raise_for_status()
+    return f"{SUPABASE_URL}/storage/v1/object/public/bot-media/{path}"
