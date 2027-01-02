@@ -105,7 +105,8 @@ def handle(task: dict):
     elif t == "publish_job":
         _soon(task, "публикация")
     elif t == "export_cloud":
-        _soon(task, "экспорт в облако")
+    from worker.export_task import handle_export_cloud
+    handle_export_cloud(task)
     elif t == "model_portrait":
         _soon(task, "портрет модели")
     elif t == "tts_only":
