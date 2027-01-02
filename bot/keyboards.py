@@ -62,7 +62,8 @@ def main_menu():
             [KeyboardButton(text="🖼 Видео по фото"), KeyboardButton(text="🎵 Видео под трек")],
             [KeyboardButton(text="🎭 Мои модели"), KeyboardButton(text="🎞️ Сериал/Фильм")],
             [KeyboardButton(text="⚙️ Настройки"), KeyboardButton(text="📋 Мои задачи")],
-            [KeyboardButton(text="🔮 Скоро"), KeyboardButton(text="ℹ️ Инфо")],
+            [KeyboardButton(text="🧪 Тест"), KeyboardButton(text="🔮 Скоро")],
+            [KeyboardButton(text="ℹ️ Инфо")],
         ],
         resize_keyboard=True,
         input_field_placeholder="Тема ролика, песни или выбери действие..."
@@ -72,6 +73,24 @@ def main_menu():
 def auto_inline_kb(mode: str):
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✨ Придумай сам (тренды/популярное)", callback_data=f"auto:{mode}")]
+    ])
+
+
+def test_kb():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🎬 Тест-видео 10 сек", callback_data="test:video")],
+        [InlineKeyboardButton(text="🎼 Тест-песня 10 сек", callback_data="test:song")],
+        [InlineKeyboardButton(text="⚡ Всё сразу", callback_data="test:all")],
+    ])
+
+
+def series_duration_kb():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="10 сек", callback_data="seriesdur:10"),
+         InlineKeyboardButton(text="30 сек", callback_data="seriesdur:30")],
+        [InlineKeyboardButton(text="1 мин", callback_data="seriesdur:60"),
+         InlineKeyboardButton(text="2 мин", callback_data="seriesdur:120"),
+         InlineKeyboardButton(text="5 мин", callback_data="seriesdur:300")],
     ])
 
 
@@ -85,7 +104,7 @@ def settings_menu_kb():
          InlineKeyboardButton(text="📢 Реклама", callback_data="set:ad")],
         [InlineKeyboardButton(text="🧠 Персона", callback_data="set:persona"),
          InlineKeyboardButton(text="☁️ Облако", callback_data="set:cloud")],
-        [InlineKeyboardButton(text="🚀 Автопостинг", callback_data="set:autopost")],
+        [InlineKeyboardButton(text="💾 Сохранить настройки", callback_data="save:settings")],
         [InlineKeyboardButton(text="🏠 В меню", callback_data="menu:main")],
     ])
 
@@ -101,6 +120,7 @@ def video_settings_kb(s: dict):
          InlineKeyboardButton(text=f"🖼 Превью: {'ВКЛ' if s.get('thumbnail', True) else 'ВЫКЛ'}", callback_data="cfg:thumbnail")],
         [InlineKeyboardButton(text=f"✨ Уникализация: {'ВКЛ' if s.get('unique', True) else 'ВЫКЛ'}", callback_data="cfg:unique"),
          InlineKeyboardButton(text=f"📊 Прогресс-бар: {'ВКЛ' if s.get('progress', False) else 'ВЫКЛ'}", callback_data="cfg:progress")],
+        [InlineKeyboardButton(text="💾 Сохранить настройки", callback_data="save:settings")],
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:settings")],
     ])
 
@@ -115,6 +135,7 @@ def video_adv_kb(s: dict):
          InlineKeyboardButton(text=f"⏱ Сцена: {s.get('scene_duration', '10 сек')}", callback_data="adv:scdur")],
         [InlineKeyboardButton(text="🚫 Негатив-промпт", callback_data="adv:negative"),
          InlineKeyboardButton(text=f"🎲 Seed: {s.get('seed') or 'авто'}", callback_data="adv:seed")],
+        [InlineKeyboardButton(text="💾 Сохранить настройки", callback_data="save:settings")],
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="set:video")],
     ])
 
@@ -129,12 +150,14 @@ def voice_kb(s: dict):
         InlineKeyboardButton(text=f"🎙️ Озвучка: {'ВКЛ' if s.get('tts', True) else 'ВЫКЛ'}", callback_data="voice:tts"),
         InlineKeyboardButton(text=f"⚡ Темп: {s.get('tts_speed', 1.0)}x", callback_data="voice:speed"),
     ])
+    rows.append([InlineKeyboardButton(text="💾 Сохранить настройки", callback_data="save:settings")])
     rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:settings")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def song_settings_kb(s: dict):
     dur = int(s.get("song_duration_sec") or 60)
+    make_clip = bool(s.get("make_clip", False))
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=f"🎸 Жанр: {s.get('song_genre', 'Поп')}", callback_data="songcfg:genre"),
          InlineKeyboardButton(text=f"🎭 Настроение: {s.get('song_mood', 'Весёлое')}", callback_data="songcfg:mood")],
@@ -147,7 +170,11 @@ def song_settings_kb(s: dict):
         [InlineKeyboardButton(text=f"🎻 Инструменты: {s.get('song_instruments') or 'авто'}", callback_data="songcfg:instr")],
         [InlineKeyboardButton(text=f"🎚 Guidance: {s.get('song_guidance', 7.5)}", callback_data="songcfg:guidance"),
          InlineKeyboardButton(text=f"🎲 Seed: {s.get('song_seed') or 'авто'}", callback_data="songcfg:seed")],
-        [InlineKeyboardButton(text="🎬 Сразу сделать клип под песню", callback_data="songcfg:makeclip")],
+        [InlineKeyboardButton(
+            text=f"🎬 Сразу делать клип: {'ВКЛ ✅' if make_clip else 'ВЫКЛ ❌'}",
+            callback_data="songcfg:makeclip"
+        )],
+        [InlineKeyboardButton(text="💾 Сохранить настройки", callback_data="save:settings")],
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:settings")],
     ])
 
@@ -159,22 +186,29 @@ def cartoon_settings_kb(s: dict):
         [InlineKeyboardButton(text=f"🧩 Консистентность: {s.get('character_consistency', 0.8)}", callback_data="tooncfg:consist")],
         [InlineKeyboardButton(text=f"🎥 Камера: {s.get('camera_motion', 'Ken Burns')}", callback_data="tooncfg:camera"),
          InlineKeyboardButton(text=f"😊 Эмоция: {s.get('scene_emotion', 'нейтрально')}", callback_data="tooncfg:emotion")],
+        [InlineKeyboardButton(text="💾 Сохранить настройки", callback_data="save:settings")],
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:settings")],
     ])
 
 
 def ad_kb(s: dict):
+    ad_type = s.get("ad_type", "photo")
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=f"📢 Реклама: {'ВКЛ' if s.get('ad', False) else 'ВЫКЛ'}", callback_data="ad:toggle")],
         [InlineKeyboardButton(text="✏️ Текст рекламы", callback_data="ad:text"),
-         InlineKeyboardButton(text="🖼 Баннер", callback_data="ad:photo")],
+         InlineKeyboardButton(text="🖼 Фото-баннер", callback_data="ad:photo")],
+        [InlineKeyboardButton(
+            text=f"🎞 Видео-баннер ({'активен' if ad_type == 'video' else 'не активен'})",
+            callback_data="ad:video"
+        )],
         [InlineKeyboardButton(text=f"📍 Позиция: {s.get('ad_position', 'corner')}", callback_data="ad:pos"),
          InlineKeyboardButton(text=f"⏱ {s.get('ad_duration', 5)} сек", callback_data="ad:dur")],
         [InlineKeyboardButton(text=f"👁 Прозрачность: {s.get('ad_opacity', 100)}%", callback_data="ad:opacity"),
          InlineKeyboardButton(text=f"🎛 Пресет: {s.get('ad_preset', 'soft')}", callback_data="ad:preset")],
-        [InlineKeyboardButton(text=f"⏮ Пре-ролл: {'ВКЛ' if s.get('ad_preroll', False) else 'ВЫКЛ'}", callback_data="ad:pre"),
-         InlineKeyboardButton(text=f"⏭ Пост-ролл: {'ВКЛ' if s.get('ad_postroll', False) else 'ВЫКЛ'}", callback_data="ad:post")],
-        [InlineKeyboardButton(text=f"⏯ Мид-ролл: {'ВКЛ' if s.get('ad_midroll', False) else 'ВЫКЛ'}", callback_data="ad:mid")],
+        [InlineKeyboardButton(text=f"⏮ Пре-ролл: {'ВКЛ ✅' if s.get('ad_preroll', False) else 'ВЫКЛ'}", callback_data="ad:pre"),
+         InlineKeyboardButton(text=f"⏭ Пост-ролл: {'ВКЛ ✅' if s.get('ad_postroll', False) else 'ВЫКЛ'}", callback_data="ad:post")],
+        [InlineKeyboardButton(text=f"⏯ Мид-ролл: {'ВКЛ ✅' if s.get('ad_midroll', False) else 'ВЫКЛ'}", callback_data="ad:mid")],
+        [InlineKeyboardButton(text="💾 Сохранить настройки", callback_data="save:settings")],
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:settings")],
     ])
 
@@ -190,6 +224,7 @@ def persona_kb(s: dict):
         text=f"{'✅ ' if code == gender else ''}{label}", callback_data=f"persona:gender:{code}"
     ) for code, label in GENDERS.items()])
     rows.append([InlineKeyboardButton(text="🧪 Проверить стиль", callback_data="persona:test")])
+    rows.append([InlineKeyboardButton(text="💾 Сохранить настройки", callback_data="save:settings")])
     rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:settings")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -204,6 +239,7 @@ def cloud_settings_kb(s: dict):
             text=f"📍 Провайдер: {s.get('cloud_provider', 'yandex')}",
             callback_data="cloud:provider"
         )],
+        [InlineKeyboardButton(text="💾 Сохранить настройки", callback_data="save:settings")],
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:settings")],
     ])
 
